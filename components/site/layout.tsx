@@ -1,0 +1,155 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Search, Heart, ShoppingBag, User, Menu, MapPin } from "lucide-react";
+import { useState } from "react";
+import { CATEGORIES } from "@/lib/mock-data";
+
+export function SiteHeader() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
+      {/* Announcement */}
+      <div className="bg-primary text-primary-foreground">
+        <div className="container-page flex h-8 items-center justify-between text-xs">
+          <span className="flex items-center gap-1.5"><MapPin className="h-3 w-3" /> Deliver to 560001</span>
+          <div className="hidden gap-5 sm:flex">
+            <Link href="/seller" className="opacity-80 hover:opacity-100">Sell on GarmentHub</Link>
+            <Link href="/b2b" className="opacity-80 hover:opacity-100">B2B Wholesale</Link>
+            <Link href="/admin" className="opacity-80 hover:opacity-100">Admin</Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="container-page flex h-16 items-center gap-4">
+        <button
+          onClick={() => setMobileOpen((v) => !v)}
+          className="grid h-9 w-9 place-items-center rounded-md hover:bg-muted lg:hidden"
+          aria-label="Menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <Link href="/" className="shrink-0">
+          <span className="font-display text-2xl tracking-tight">GarmentHub</span>
+        </Link>
+
+        <div className="relative ml-2 hidden flex-1 md:block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            placeholder="Search for sarees, sneakers, brands…"
+            className="h-10 w-full rounded-full border border-input bg-muted/40 pl-10 pr-4 text-sm outline-none transition focus:border-accent focus:bg-background"
+          />
+        </div>
+
+        <nav className="ml-auto flex items-center gap-1">
+          <Link href="/account" className="hidden h-10 items-center gap-1.5 rounded-md px-3 text-sm hover:bg-muted sm:flex">
+            <User className="h-4 w-4" /> Account
+          </Link>
+          <Link href="/account/wishlist" className="grid h-10 w-10 place-items-center rounded-md hover:bg-muted">
+            <Heart className="h-5 w-5" />
+          </Link>
+          <Link href="/cart" className="relative grid h-10 w-10 place-items-center rounded-md hover:bg-muted">
+            <ShoppingBag className="h-5 w-5" />
+            <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-medium text-accent-foreground">2</span>
+          </Link>
+        </nav>
+      </div>
+
+      {/* Categories nav */}
+      <div className="hidden border-t border-border lg:block">
+        <div className="container-page flex h-11 items-center gap-7 text-sm">
+          {CATEGORIES.map((c) => {
+            const isActive = pathname === `/category/${c.slug}`;
+            return (
+              <Link
+                key={c.slug}
+                href={`/category/${c.slug}`}
+                className={`transition hover:text-foreground ${isActive ? "text-accent font-medium" : "text-foreground/80"}`}
+              >
+                {c.label}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile search + nav */}
+      {mobileOpen && (
+        <div className="border-t border-border lg:hidden">
+          <div className="container-page space-y-2 py-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                placeholder="Search products"
+                className="h-10 w-full rounded-full border border-input bg-muted/40 pl-10 pr-4 text-sm outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {CATEGORIES.map((c) => (
+                <Link
+                  key={c.slug}
+                  href={`/category/${c.slug}`}
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-md px-3 py-2 text-sm hover:bg-muted"
+                >
+                  {c.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="mt-24 border-t border-border bg-muted/30">
+      <div className="container-page grid gap-10 py-14 md:grid-cols-4">
+        <div>
+          <div className="font-display text-2xl">GarmentHub</div>
+          <p className="mt-3 max-w-xs text-sm text-muted-foreground">
+            A curated marketplace connecting independent garment stores, brands and wholesalers with shoppers across India.
+          </p>
+        </div>
+        {[
+          { title: "Shop", links: ["Women", "Men", "Kids", "Indian Wear", "Accessories"] },
+          { title: "Sell", links: ["Become a Seller", "B2B Wholesale", "Seller Help", "Brand Partnerships"] },
+          { title: "Company", links: ["About", "Careers", "Press", "Contact", "Privacy"] },
+        ].map((col) => (
+          <div key={col.title}>
+            <div className="text-sm font-medium">{col.title}</div>
+            <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+              {col.links.map((l) => (
+                <li key={l}><a href="#" className="hover:text-foreground">{l}</a></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="border-t border-border">
+        <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs text-muted-foreground sm:flex-row">
+          <span>© {new Date().getFullYear()} GarmentHub. All rights reserved.</span>
+          <span>Made in India</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export function CustomerLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader />
+      <main className="flex-1">{children}</main>
+      <SiteFooter />
+    </div>
+  );
+}
