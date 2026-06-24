@@ -82,7 +82,7 @@ async function main() {
   });
 
   // 2. Create Categories
-  const dbCategories: Record<string, any> = {};
+  const dbCategories: Record<string, { id: string; name: string; slug: string }> = {};
   for (const cat of CATEGORIES) {
     const dbCat = await prisma.category.upsert({
       where: { slug: cat.slug },
@@ -94,7 +94,7 @@ async function main() {
   console.log(`Seeded ${Object.keys(dbCategories).length} categories.`);
 
   // 3. Create Sellers
-  const dbSellers: Record<string, any> = {};
+  const dbSellers: Record<string, { id: string; userId: string; storeName: string; storeSlug: string }> = {};
   for (const store of STORES) {
     const user = await prisma.user.upsert({
       where: { email: `${store.slug}@garmenthub.com` },

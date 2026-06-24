@@ -1,7 +1,10 @@
-"use client";
-
-
-import { LayoutDashboard, UserCheck, Users, Users2, Package, FolderTree, ShoppingBag, CreditCard, Wallet, Coins, Percent, Image, Sparkles, AlertTriangle, FileText, Settings } from "lucide-react";
+import { auth } from "@/auth";
+import { redirect } from "next/navigation";
+import {
+  LayoutDashboard, UserCheck, Users, Users2, Package,
+  FolderTree, ShoppingBag, CreditCard, Wallet, Coins,
+  Percent, Image, Sparkles, AlertTriangle, FileText, Settings,
+} from "lucide-react";
 import { PortalShell } from "@/components/site/portal-shell";
 
 const ADMIN_NAV = [
@@ -23,7 +26,17 @@ const ADMIN_NAV = [
   { to: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default async function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  // Extra server-side gate — middleware protects /admin but we double-check here.
+  const session = await auth();
+  if (!session?.user || session.user.role !== "ADMIN") {
+    redirect("/unauthorized");
+  }
+
   return (
     <PortalShell brand="GarmentHub" brandTag="Admin Panel" nav={ADMIN_NAV}>
       {children}
