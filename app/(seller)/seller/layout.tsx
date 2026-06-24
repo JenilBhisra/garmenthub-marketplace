@@ -2,8 +2,9 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { PortalShell, SELLER_NAV } from "@/components/site/portal-shell";
+import { headers } from "next/headers";
+import { Clock, Mail, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { Clock, Mail } from "lucide-react";
 
 export default async function SellerLayout({
   children,
@@ -17,7 +18,7 @@ export default async function SellerLayout({
   if (session?.user?.role === "SELLER") {
     const profile = await prisma.sellerProfile.findUnique({
       where: { userId: session.user.id },
-      select: { approvalStatus: true, rejectedReason: true },
+      include: { kyc: true },
     });
 
     if (!profile) {
@@ -31,6 +32,24 @@ export default async function SellerLayout({
 
     if (profile.approvalStatus === "REJECTED") {
       return <SellerRejected reason={profile.rejectedReason} />;
+    }
+
+    // Check KYC status
+    const kycStatus = profile.kyc?.status || "NOT_SUBMITTED";
+
+    if (kycStatus === "SUSPENDED") {
+      return <SellerSuspended reason={profile.kyc?.rejectionReason} />;
+    }
+
+    const headersList = await headers();
+    const pathname = headersList.get("x-pathname") || "";
+
+    const isKycPage = pathname === "/seller/kyc" || pathname.startsWith("/seller/kyc/");
+    const isSellerIndex = pathname === "/seller" || pathname === "/seller/";
+    const isRegisterPage = pathname.startsWith("/seller/register");
+
+    if (kycStatus !== "APPROVED" && !isKycPage && !isRegisterPage && !isSellerIndex) {
+      redirect("/seller/kyc");
     }
   }
 
@@ -111,6 +130,44 @@ function SellerRejected({ reason }: { reason?: string | null }) {
             Contact support
           </a>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function SellerSuspended({ reason }: { reason?: string | null }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-stone-50 p-6">
+      <div className="max-w-md w-full bg-white rounded-2xl border border-stone-200 p-8 text-center shadow-lg">
+        <div className="w-16 h-16 rounded-full bg-red-50 border border-red-100 flex items-center justify-center mx-auto mb-6">
+          <ShieldAlert className="w-8 h-8 text-red-600" />
+        </div>
+        <h1 className="font-display text-2xl font-semibold text-stone-950 mb-3">
+          Account Suspended
+        </h1>
+        <p className="text-stone-600 text-sm leading-relaxed mb-6">
+          Your selling access on GarmentHub has been suspended due to compliance or verification policies.
+        </p>
+        {reason && (
+          <div className="rounded-lg bg-red-50 border border-red-100 px-4 py-3 text-xs text-red-700 mb-6 text-left">
+            <strong>Reason:</strong> {reason}
+          </div>
+        )}
+        <div className="rounded-lg bg-stone-50 border border-stone-200 px-4 py-3 text-xs text-stone-600 mb-6 flex items-start gap-3 text-left">
+          <Mail className="w-4 h-4 mt-0.5 flex-shrink-0 text-stone-400" />
+          <span>
+            To appeal this suspension, please contact compliance at{" "}
+            <a href="mailto:compliance@garmenthub.in" className="underline text-stone-900 font-semibold">
+              compliance@garmenthub.in
+            </a>
+          </span>
+        </div>
+        <Link
+          href="/"
+          className="inline-flex w-full items-center justify-center px-6 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-800 transition-colors"
+        >
+          Back to homepage
+        </Link>
       </div>
     </div>
   );

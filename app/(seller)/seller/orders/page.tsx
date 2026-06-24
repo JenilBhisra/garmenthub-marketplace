@@ -1,8 +1,10 @@
 import { SmartImage } from "@/components/site/smart-image";
 
 import { PRODUCTS } from "@/lib/mock-data";
+import { ensureKycApproved } from "@/actions/kyc";
 
-export default function Page() {
+export default async function Page() {
+  await ensureKycApproved();
   const orders = PRODUCTS.slice(0, 10).map((p, i) => ({ id: `GH88${10 + i}`, product: p, qty: 1 + (i % 3), status: ["Processing","Shipped","Delivered","Processing","Cancelled"][i % 5] }));
     return (
       <div className="space-y-5">

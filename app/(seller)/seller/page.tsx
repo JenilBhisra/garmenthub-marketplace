@@ -1,11 +1,24 @@
 import { SmartImage } from "@/components/site/smart-image";
 import Link from "next/link";
-import { TrendingUp, ShoppingBag, Package, Eye, Percent } from "lucide-react";
+import { TrendingUp, ShoppingBag, Package, Eye, Percent, AlertCircle, Clock, XCircle } from "lucide-react";
 import { PRODUCTS } from "@/lib/mock-data";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 
 export default SellerDashboard;
 
-function SellerDashboard() {
+async function SellerDashboard() {
+  const session = await auth();
+  if (!session?.user) return null;
+
+  const profile = await prisma.sellerProfile.findUnique({
+    where: { userId: session.user.id },
+    include: { kyc: true }
+  });
+
+  const kycStatus = profile?.kyc?.status || "NOT_SUBMITTED";
+  const rejectionReason = profile?.kyc?.rejectionReason;
+
   const stats = [
     { label: "Revenue (30d)", value: "₹4,82,310", delta: "+12%", Icon: TrendingUp },
     { label: "Orders", value: "184", delta: "+8%", Icon: ShoppingBag },
@@ -14,10 +27,59 @@ function SellerDashboard() {
     { label: "Conversion", value: "3.2%", delta: "+0.4", Icon: Percent },
   ];
   const recent = PRODUCTS.slice(0, 5);
+
   return (
     <div className="space-y-8">
+      {kycStatus !== "APPROVED" && (
+        <div className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
+          kycStatus === "NOT_SUBMITTED"
+            ? "border-amber-200 bg-amber-50/50 text-amber-800"
+            : kycStatus === "PENDING_REVIEW"
+            ? "border-sky-200 bg-sky-50/50 text-sky-800"
+            : "border-red-200 bg-red-50/50 text-red-800"
+        }`}>
+          <div className="flex gap-3">
+            {kycStatus === "NOT_SUBMITTED" ? (
+              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+            ) : kycStatus === "PENDING_REVIEW" ? (
+              <Clock className="h-5 w-5 shrink-0 mt-0.5" />
+            ) : (
+              <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
+            )}
+            <div>
+              <h3 className="font-semibold text-sm">
+                {kycStatus === "NOT_SUBMITTED" && "KYC Verification Required"}
+                {kycStatus === "PENDING_REVIEW" && "KYC Status: Pending Review"}
+                {kycStatus === "REJECTED" && "KYC Verification Rejected"}
+              </h3>
+              <p className="text-xs mt-1">
+                {kycStatus === "NOT_SUBMITTED" && "Please submit your Business KYC documents to enable product creation and operations."}
+                {kycStatus === "PENDING_REVIEW" && "Your business details are under review. Verification typically takes 24-48 business hours."}
+                {kycStatus === "REJECTED" && `Your submission was rejected. Reason: ${rejectionReason || "Please verify your document details."}`}
+              </p>
+            </div>
+          </div>
+          <div>
+            <Link
+              href="/seller/kyc"
+              className={`inline-flex items-center text-xs font-semibold px-4 py-2 rounded-lg border transition-colors shrink-0 ${
+                kycStatus === "NOT_SUBMITTED"
+                  ? "bg-amber-800 text-white border-amber-800 hover:bg-amber-900"
+                  : kycStatus === "PENDING_REVIEW"
+                  ? "bg-sky-800 text-white border-sky-800 hover:bg-sky-900"
+                  : "bg-red-800 text-white border-red-800 hover:bg-red-900"
+              }`}
+            >
+              {kycStatus === "NOT_SUBMITTED" && "Start Verification"}
+              {kycStatus === "PENDING_REVIEW" && "View Details"}
+              {kycStatus === "REJECTED" && "Resubmit Documents"}
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div>
-        <h1 className="font-display text-3xl">Welcome back, Aanya</h1>
+        <h1 className="font-display text-3xl">Welcome back, {session.user.name || "Seller"}</h1>
         <p className="text-sm text-muted-foreground">Here&apos;s how your store performed this week.</p>
       </div>
 

@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# KYC documents (sensitive business uploads - never commit)
+/kyc-documents

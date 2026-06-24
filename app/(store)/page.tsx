@@ -3,15 +3,29 @@ import Link from "next/link";
 import { ArrowRight, Truck, Store, Package, ShieldCheck } from "lucide-react";
 import { CustomerLayout } from "@/components/site/layout";
 import { ProductCard } from "@/components/site/product-card";
-import { CATEGORIES, HERO_SLIDES, LOCAL_STORES, PRODUCTS } from "@/lib/mock-data";
+import { prisma } from "@/lib/prisma";
+import { mapDbProductToMockProduct } from "@/lib/db-mappers";
+import { CATEGORIES, HERO_SLIDES, LOCAL_STORES, type Product } from "@/lib/mock-data";
 
 export default Home;
 
-function Home() {
-  const trending = PRODUCTS.filter((p) => !p.isB2B).slice(0, 8);
-  const bestsellers = PRODUCTS.filter((p) => p.tags?.includes("bestseller")).slice(0, 8);
-  const newArrivals = PRODUCTS.filter((p) => p.tags?.includes("new")).slice(0, 8);
-  const b2b = PRODUCTS.filter((p) => p.isB2B).slice(0, 4);
+async function Home() {
+  const dbProducts = await prisma.product.findMany({
+    where: { status: "ACTIVE" },
+    include: {
+      category: true,
+      variants: true,
+      seller: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const products = dbProducts.map(mapDbProductToMockProduct);
+
+  const trending = products.filter((p) => !p.isB2B).slice(0, 8);
+  const bestsellers = products.filter((p) => p.tags?.includes("bestseller")).slice(0, 8);
+  const newArrivals = products.filter((p) => p.tags?.includes("new")).slice(0, 8);
+  const b2b = products.filter((p) => p.isB2B).slice(0, 4);
   const hero = HERO_SLIDES[0];
 
   return (
@@ -143,7 +157,7 @@ function Section({ title, subtitle, link, children }: { title: string; subtitle?
   );
 }
 
-function ProductGrid({ products }: { products: typeof PRODUCTS }) {
+function ProductGrid({ products }: { products: Product[] }) {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
       {products.map((p) => <ProductCard key={p.id} product={p} />)}

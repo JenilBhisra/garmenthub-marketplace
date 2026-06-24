@@ -56,7 +56,13 @@ export default auth(function middleware(req: NextAuthRequest) {
     return NextResponse.redirect(new URL("/unauthorized", nextUrl.origin));
   }
 
-  return NextResponse.next();
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-pathname", pathname);
+  return NextResponse.next({
+    request: {
+      headers: requestHeaders,
+    }
+  });
 });
 
 export const config = {

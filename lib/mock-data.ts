@@ -11,6 +11,8 @@ export type Product = {
   reviews: number;
   image: string;
   images?: string[];
+  description?: string;
+  videoUrl?: string;
   category: string;
   subcategory?: string;
   colors: string[];
@@ -19,6 +21,32 @@ export type Product = {
   moq?: number;
   bulkPrice?: number;
   tags?: string[];
+  sellerProfileId?: string;
+
+  // Advanced listing optional fields
+  manufacturerName?: string;
+  modelNumber?: string;
+  productCode?: string;
+  shortDescription?: string;
+  longDescription?: string;
+  careInstructions?: string;
+  countryOfOrigin?: string;
+  specifications?: unknown;
+  maxCapacity?: string;
+  dispatchTime?: string;
+  bulkPriceTiers?: unknown;
+  packagingDetails?: string;
+  weight?: number;
+  dimensions?: string;
+  shippingClass?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string[];
+  ogImage?: string;
+  certifications?: string[];
+  warrantyInfo?: string;
+  returnPolicy?: string;
+  replacementPolicy?: string;
 };
 
 const img = (seed: string, w = 800, h = 1000) =>

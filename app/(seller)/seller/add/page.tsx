@@ -1,7 +1,9 @@
 
 import { Upload } from "lucide-react";
+import { ensureKycApproved } from "@/actions/kyc";
 
-export default function Page() {
+export default async function Page() {
+  await ensureKycApproved();
   return (
     <div className="max-w-4xl space-y-6">
       <h1 className="font-display text-3xl">Add new listing</h1>

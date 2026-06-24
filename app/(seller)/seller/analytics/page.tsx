@@ -1,6 +1,9 @@
 
 
-export default function Page() {
+import { ensureKycApproved } from "@/actions/kyc";
+
+export default async function Page() {
+  await ensureKycApproved();
   const days = Array.from({ length: 14 }, (_, i) => 30 + Math.round(Math.sin(i / 2) * 18 + i * 2));
     const max = Math.max(...days);
     return (

@@ -22,9 +22,10 @@ enum ApprovalStatus {
 
 enum ProductStatus {
   DRAFT
+  PENDING_REVIEW
   ACTIVE
-  INACTIVE
   REJECTED
+  INACTIVE
 }
 
 enum OrderStatus {
@@ -146,6 +147,7 @@ model SellerProfile {
   products           Product[]
   orders             Order[]
   wallet             SellerWallet?
+  kyc                SellerKYC?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 }
@@ -166,19 +168,56 @@ model Product {
   seller       SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
   categoryId   String
   category     Category       @relation(fields: [categoryId], references: [id])
-  name         String
-  slug         String
-  brand        String
+  name            String
+  slug            String          @unique
+  brand           String
   description  String?
   images       String[]
-  status       ProductStatus  @default(DRAFT)
-  isB2BEnabled Boolean        @default(false)
-  isFeatured   Boolean        @default(false)
-  rating       Float          @default(0)
-  reviewsCount Int            @default(0)
-  variants     ProductVariant[]
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  status          ProductStatus  @default(DRAFT)
+  isB2BEnabled    Boolean        @default(false)
+  isFeatured      Boolean        @default(false)
+  rating          Float          @default(0)
+  reviewsCount    Int            @default(0)
+  variants        ProductVariant[]
+  createdById     String?
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  videoUrl        String?
+
+  // Advanced Listing Fields
+  manufacturerName  String?
+  modelNumber       String?
+  productCode       String?
+  tags              String[]
+  shortDescription  String?
+  longDescription   String?
+  careInstructions  String?
+  countryOfOrigin   String?
+
+  specifications    Json?
+
+  maxCapacity       String?
+  dispatchTime      String?
+  bulkPriceTiers    Json?
+  packagingDetails  String?
+
+  weight            Float?
+  dimensions        String?
+  shippingClass     String?
+
+  seoTitle          String?
+  seoDescription    String?
+  seoKeywords       String[]
+  ogImage           String?
+
+  certifications    String[]
+  warrantyInfo      String?
+  returnPolicy      String?
+  replacementPolicy String?
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   @@index([categoryId])
   @@index([sellerId])
@@ -197,6 +236,7 @@ model ProductVariant {
   stock        Int         @default(0)
   moq          Int? // Minimum Order Quantity for B2B transactions
   bulkPrice    Float? // Bulk price per unit if MOQ is met
+  images       String[]
   cartItems    CartItem[]
   orderItems   OrderItem[]
   createdAt    DateTime    @default(now())
@@ -317,8 +357,87 @@ model B2BProfile {
   approvalStatus ApprovalStatus @default(PENDING)
   rejectedReason String?
   verifiedAt     DateTime?
+  kyc            B2BKYC?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   @@index([approvalStatus])
+}
+
+enum KYCStatus {
+  NOT_SUBMITTED
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model SellerKYC {
+  id                    String        @id @default(uuid())
+  sellerId              String        @unique
+  seller                SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  status                KYCStatus     @default(NOT_SUBMITTED)
+  gstCertificate        String?
+  panCard               String?
+  idProof               String?
+  addressProof          String?
+  bankProof             String?
+  
+  gstNumber             String?
+  panNumber             String?
+  idNumber              String?
+  bankAccountHolderName String?
+  bankAccountNumber     String?
+  bankIFSC              String?
+  businessRegNumber     String?
+
+  businessAddress       String?
+  city                  String?
+  state                 String?
+  pinCode               String?
+
+  isSuspicious          Boolean       @default(false)
+  suspiciousReasons     String[]
+  documentValidation    Json?
+
+  rejectionReason       String?
+  verifiedAt            DateTime?
+  verifiedById          String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+}
+
+model B2BKYC {
+  id                    String        @id @default(uuid())
+  b2bId                 String        @unique
+  b2b                   B2BProfile    @relation(fields: [b2bId], references: [id], onDelete: Cascade)
+  status                KYCStatus     @default(NOT_SUBMITTED)
+  gstCertificate        String?
+  panCard               String?
+  idProof               String?
+  addressProof          String?
+  bankProof             String?
+
+  gstNumber             String?
+  panNumber             String?
+  idNumber              String?
+  bankAccountHolderName String?
+  bankAccountNumber     String?
+  bankIFSC              String?
+  businessRegNumber     String?
+
+  businessAddress       String?
+  city                  String?
+  state                 String?
+  pinCode               String?
+
+  isSuspicious          Boolean       @default(false)
+  suspiciousReasons     String[]
+  documentValidation    Json?
+
+  rejectionReason       String?
+  verifiedAt            DateTime?
+  verifiedById          String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
 }

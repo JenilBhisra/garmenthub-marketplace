@@ -1,6 +1,9 @@
 
 
-export default function Page() {
+import { ensureKycApproved } from "@/actions/kyc";
+
+export default async function Page() {
+  await ensureKycApproved();
   return (
     <div className="max-w-3xl space-y-6">
       <h1 className="font-display text-3xl">Store settings</h1>

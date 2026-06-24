@@ -1,16 +1,84 @@
 import { SmartImage } from "@/components/site/smart-image";
 import Link from "next/link";
-import { ArrowRight, Building2, Truck, Package } from "lucide-react";
+import { ArrowRight, Building2, Truck, Package, AlertCircle, Clock, XCircle } from "lucide-react";
 import { CustomerLayout } from "@/components/site/layout";
 import { PRODUCTS, LOCAL_STORES } from "@/lib/mock-data";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 
 export default B2BPage;
 
-function B2BPage() {
+async function B2BPage() {
+  const session = await auth();
+  
+  let kycStatus = "NOT_SUBMITTED";
+  let rejectionReason = "";
+
+  if (session?.user?.role === "B2B_VENDOR") {
+    const profile = await prisma.b2BProfile.findUnique({
+      where: { userId: session.user.id },
+      include: { kyc: true }
+    });
+    if (profile?.kyc) {
+      kycStatus = profile.kyc.status;
+      rejectionReason = profile.kyc.rejectionReason || "";
+    }
+  }
+
   const items = PRODUCTS.filter((p) => p.isB2B);
   const cats = ["Cotton Basics", "Ethnic Wear", "Denim", "Athleisure", "Children's Wear", "Accessories"];
   return (
     <CustomerLayout>
+      {session?.user?.role === "B2B_VENDOR" && kycStatus !== "APPROVED" && (
+        <div className="container-page mt-4">
+          <div className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
+            kycStatus === "NOT_SUBMITTED"
+              ? "border-amber-200 bg-amber-50/50 text-amber-800"
+              : kycStatus === "PENDING_REVIEW"
+              ? "border-sky-200 bg-sky-50/50 text-sky-800"
+              : "border-red-200 bg-red-50/50 text-red-800"
+          }`}>
+            <div className="flex gap-3">
+              {kycStatus === "NOT_SUBMITTED" ? (
+                <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+              ) : kycStatus === "PENDING_REVIEW" ? (
+                <Clock className="h-5 w-5 shrink-0 mt-0.5" />
+              ) : (
+                <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <h3 className="font-semibold text-sm">
+                  {kycStatus === "NOT_SUBMITTED" && "KYC Verification Required"}
+                  {kycStatus === "PENDING_REVIEW" && "KYC Status: Pending Review"}
+                  {kycStatus === "REJECTED" && "KYC Verification Rejected"}
+                </h3>
+                <p className="text-xs mt-1">
+                  {kycStatus === "NOT_SUBMITTED" && "Please submit your B2B Business KYC details to enable wholesale buying & custom quotations."}
+                  {kycStatus === "PENDING_REVIEW" && "Your business details are under review. Verification typically takes 24-48 business hours."}
+                  {kycStatus === "REJECTED" && `Your submission was rejected. Reason: ${rejectionReason || "Please verify your document details."}`}
+                </p>
+              </div>
+            </div>
+            <div>
+              <Link
+                href="/b2b/kyc"
+                className={`inline-flex items-center text-xs font-semibold px-4 py-2 rounded-lg border transition-colors shrink-0 ${
+                  kycStatus === "NOT_SUBMITTED"
+                    ? "bg-amber-800 text-white border-amber-800 hover:bg-amber-900"
+                    : kycStatus === "PENDING_REVIEW"
+                    ? "bg-sky-800 text-white border-sky-800 hover:bg-sky-900"
+                    : "bg-red-800 text-white border-red-800 hover:bg-red-900"
+                }`}
+              >
+                {kycStatus === "NOT_SUBMITTED" && "Start Verification"}
+                {kycStatus === "PENDING_REVIEW" && "View Details"}
+                {kycStatus === "REJECTED" && "Resubmit Documents"}
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       <section className="bg-muted/30">
         <div className="container-page grid gap-8 py-12 lg:grid-cols-2 lg:items-center">
           <div>

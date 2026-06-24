@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { 
-  LayoutDashboard, Package, PlusSquare, ShoppingBag, MessageSquare, Wallet, BarChart3, Settings, LogOut,
+  LayoutDashboard, Package, ShoppingBag, MessageSquare, Wallet, BarChart3, Settings, LogOut,
   UserCheck, Users, Users2, FolderTree, CreditCard, Coins, Percent, Image, Sparkles, AlertTriangle, FileText
 } from "lucide-react";
 import type { ComponentType } from "react";
@@ -66,8 +66,8 @@ export function PortalShell({
 
 export const SELLER_NAV: NavItem[] = [
   { to: "/seller", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/seller/listings", label: "Listings", icon: Package },
-  { to: "/seller/add", label: "Add Listing", icon: PlusSquare },
+  { to: "/seller/kyc", label: "KYC Verification", icon: FileText },
+  { to: "/seller/products", label: "Products", icon: Package },
   { to: "/seller/orders", label: "Orders", icon: ShoppingBag },
   { to: "/seller/messages", label: "Messages", icon: MessageSquare },
   { to: "/seller/wallet", label: "Wallet", icon: Wallet },
@@ -77,6 +77,7 @@ export const SELLER_NAV: NavItem[] = [
 
 export const ADMIN_NAV: NavItem[] = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/admin/kyc", label: "KYC Verification", icon: FileText },
   { to: "/admin/requests", label: "Vendor Requests", icon: UserCheck },
   { to: "/admin/sellers", label: "Sellers", icon: Users2 },
   { to: "/admin/customers", label: "Customers", icon: Users },

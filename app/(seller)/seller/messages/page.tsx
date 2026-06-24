@@ -1,7 +1,9 @@
 
 import { Paperclip, Send } from "lucide-react";
+import { ensureKycApproved } from "@/actions/kyc";
 
-export default function Page() {
+export default async function Page() {
+  await ensureKycApproved();
   const threads = [
       { id: "t1", from: "Riya S.", last: "Will the saree fit a size M?", time: "2m" },
       { id: "t2", from: "Arjun M.", last: "Can I get this in olive?", time: "1h" },
