@@ -1,0 +1,263 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  CUSTOMER
+  SELLER
+  B2B_VENDOR
+  ADMIN
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  REJECTED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURN_REQUESTED
+  RETURNED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum ShippingStatus {
+  PENDING
+  SHIPPED
+  DELIVERED
+  RETURNED
+  CANCELLED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum TransactionType {
+  EARNING
+  PAYOUT
+  REFUND
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  phone         String?        @unique
+  name          String
+  passwordHash  String? // Nullable if using social logins later
+  role          Role           @default(CUSTOMER)
+  image         String?
+  emailVerified DateTime?
+  sellerProfile SellerProfile?
+  carts         Cart?
+  orders        Order[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model SellerProfile {
+  id                 String         @id @default(uuid())
+  userId             String         @unique
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeName          String
+  storeSlug          String         @unique
+  commissionRate     Float          @default(0.10) // e.g. 10% platform commission
+  pickupAddress      String
+  approvalStatus     ApprovalStatus @default(PENDING)
+  rejectedReason     String?
+  GSTIN              String?
+  PAN                String?
+  Aadhaar            String?
+  // TODO: In production, the following bank account fields must be tokenized or encrypted.
+  // Do not store plain text bank details long-term in an unencrypted table.
+  bankAccountHolder  String?
+  bankAccountNumber  String?
+  bankIFSC           String?
+  bankName           String?
+  products           Product[]
+  orders             Order[]
+  wallet             SellerWallet?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String
+  slug      String    @unique
+  image     String?
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id           String         @id @default(uuid())
+  sellerId     String
+  seller       SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category       @relation(fields: [categoryId], references: [id])
+  name         String
+  slug         String
+  brand        String
+  description  String?
+  images       String[]
+  status       ProductStatus  @default(DRAFT)
+  isB2BEnabled Boolean        @default(false)
+  isFeatured   Boolean        @default(false)
+  rating       Float          @default(0)
+  reviewsCount Int            @default(0)
+  variants     ProductVariant[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([categoryId])
+  @@index([sellerId])
+  @@index([status])
+}
+
+model ProductVariant {
+  id           String      @id @default(uuid())
+  productId    String
+  product      Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku          String?     @unique
+  size         String?
+  color        String?
+  mrp          Float
+  sellingPrice Float
+  stock        Int         @default(0)
+  moq          Int? // Minimum Order Quantity for B2B transactions
+  bulkPrice    Float? // Bulk price per unit if MOQ is met
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Cart {
+  id        String     @id @default(uuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model CartItem {
+  id        String         @id @default(uuid())
+  cartId    String
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  quantity  Int            @default(1)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+model Order {
+  id                      String         @id @default(uuid())
+  userId                  String
+  user                    User           @relation(fields: [userId], references: [id])
+  sellerId                String
+  seller                  SellerProfile  @relation(fields: [sellerId], references: [id])
+  orderNumber             String         @unique
+  subtotal                Float
+  shippingFee             Float
+  platformFee             Float
+  commissionAmount        Float
+  totalAmount             Float
+  status                  OrderStatus    @default(PENDING)
+  paymentStatus           PaymentStatus  @default(PENDING)
+  paymentMethod           String?
+  paymentReference        String?
+  shippingStatus          ShippingStatus @default(PENDING)
+  shippingProvider        String?
+  shippingTrackingNumber  String?
+  shippingAddress         String
+  items                   OrderItem[]
+  commissions             Commission[]
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([sellerId])
+}
+
+model OrderItem {
+  id              String          @id @default(uuid())
+  orderId         String
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId       String?
+  variant         ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  sellerId        String // Direct reference for indexing and grouping
+  quantity        Int
+  price           Float
+  productSnapshot Json // Freezes product name, description, brand, images
+  variantSnapshot Json // Freezes size, color, SKU
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model SellerWallet {
+  id               String              @id @default(uuid())
+  sellerId         String              @unique
+  seller           SellerProfile       @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  availableBalance Float               @default(0)
+  pendingBalance   Float               @default(0)
+  totalEarned      Float               @default(0)
+  transactions     WalletTransaction[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+}
+
+model WalletTransaction {
+  id             String          @id @default(uuid())
+  sellerWalletId String
+  wallet         SellerWallet    @relation(fields: [sellerWalletId], references: [id], onDelete: Cascade)
+  amount         Float
+  type           TransactionType
+  status         PayoutStatus    @default(PENDING)
+  description    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([sellerWalletId])
+}
+
+model Commission {
+  id        String        @id @default(uuid())
+  orderId   String
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sellerId  String
+  rate      Float
+  amount    Float
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
