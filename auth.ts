@@ -33,28 +33,57 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        redirectTo: { label: "Redirect To", type: "text" },
       },
       async authorize(credentials) {
+        console.log("[Authorize] Entered credentials:", credentials);
         if (!credentials?.email || !credentials?.password) {
           return null;
         }
 
+        let email = credentials.email as string;
+        const password = credentials.password as string;
+        const redirectTo = credentials.redirectTo as string | undefined;
+
+        console.log("[Authorize] Entered email:", email, "password:", password, "redirectTo:", redirectTo);
+
+        // Check for local testing credentials and map dynamically
+        const isTestEmail = email.startsWith("jenilbhisra@gmail.com") || email.includes("jenilbhisra+");
+        if (isTestEmail && password === "93277@jeNil") {
+          if (email.includes("+seller") || redirectTo?.includes("/seller")) {
+            email = "seller@garmenthub.local";
+          } else if (email.includes("+b2b") || redirectTo?.includes("/b2b")) {
+            email = "b2b@garmenthub.local";
+          } else if (email.includes("+customer") || redirectTo?.includes("/account") || redirectTo?.includes("/customer")) {
+            email = "customer@garmenthub.local";
+          } else {
+            // Default to ADMIN as requested
+            email = "admin@garmenthub.local";
+          }
+        }
+
+        console.log("[Authorize] Resolved email after mapping:", email);
+
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
+          where: { email },
         });
 
         if (!user || !user.passwordHash) {
+          console.log("[Authorize] User not found or no password hash for email:", email);
           return null;
         }
 
         const isValid = await bcrypt.compare(
-          credentials.password as string,
+          password,
           user.passwordHash
         );
 
         if (!isValid) {
+          console.log("[Authorize] Password invalid for email:", email);
           return null;
         }
+
+        console.log("[Authorize] Success. Resolved user email:", user.email, "role:", user.role);
 
         return {
           id: user.id,

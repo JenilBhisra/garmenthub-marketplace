@@ -76,6 +76,7 @@ model User {
   image         String?
   emailVerified DateTime?
   sellerProfile SellerProfile?
+  b2bProfile    B2BProfile?
   carts         Cart?
   orders        Order[]
   accounts      Account[]
@@ -132,6 +133,7 @@ model SellerProfile {
   pickupAddress      String
   approvalStatus     ApprovalStatus @default(PENDING)
   rejectedReason     String?
+  verifiedAt         DateTime?
   GSTIN              String?
   PAN                String?
   Aadhaar            String?
@@ -300,4 +302,23 @@ model Commission {
   amount    Float
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
+}
+
+// B2B Vendor profile — separate from SellerProfile since B2B vendors buy, not sell.
+model B2BProfile {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName    String
+  companySlug    String         @unique
+  GSTIN          String?
+  PAN            String?
+  address        String
+  approvalStatus ApprovalStatus @default(PENDING)
+  rejectedReason String?
+  verifiedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([approvalStatus])
 }

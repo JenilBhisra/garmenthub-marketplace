@@ -81,8 +81,18 @@ export async function registerUser(formData: {
       });
     }
 
-    // If B2B_VENDOR, create pending profile similar to seller
-    // TODO: Add B2BProfile model when B2B module is built
+    // If B2B_VENDOR, create a pending B2BProfile scaffold
+    if (role === "B2B_VENDOR") {
+      await prisma.b2BProfile.create({
+        data: {
+          userId: user.id,
+          companyName: `${name}'s Company`,
+          companySlug: `b2b-${user.id.substring(0, 8)}`,
+          address: "", // To be completed during B2B onboarding
+          approvalStatus: "PENDING",
+        },
+      });
+    }
 
     return { success: true, message: "Account created successfully. Please log in." };
   } catch (error) {
@@ -104,6 +114,7 @@ export async function loginUser(formData: {
     await signIn("credentials", {
       email: formData.email,
       password: formData.password,
+      redirectTo: formData.callbackUrl,
       redirect: false,
     });
     return { success: true };

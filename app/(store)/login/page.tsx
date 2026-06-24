@@ -24,6 +24,7 @@ export default function LoginPage() {
       const result = await loginUser({
         email: fd.get("email") as string,
         password: fd.get("password") as string,
+        callbackUrl,
       });
 
       if (result.success) {

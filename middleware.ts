@@ -23,6 +23,8 @@ export default auth(function middleware(req: NextAuthRequest) {
   const pathname = nextUrl.pathname;
   const session = req.auth;
 
+  console.log(`[Middleware] Path: ${pathname}, User:`, session?.user ? { email: session.user.email, role: session.user.role } : "None");
+
   // Check if this is a protected route
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)
@@ -34,6 +36,7 @@ export default auth(function middleware(req: NextAuthRequest) {
 
   // Not authenticated → redirect to login
   if (!session?.user) {
+    console.log(`[Middleware] Protected path ${pathname} requires auth. Redirecting to login.`);
     const loginUrl = new URL("/login", nextUrl.origin);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
@@ -46,6 +49,8 @@ export default auth(function middleware(req: NextAuthRequest) {
   const hasAccess = allowedPrefixes.some((prefix) =>
     pathname.startsWith(prefix)
   );
+
+  console.log(`[Middleware] Path: ${pathname}, Role: ${role}, HasAccess: ${hasAccess}`);
 
   if (!hasAccess) {
     return NextResponse.redirect(new URL("/unauthorized", nextUrl.origin));

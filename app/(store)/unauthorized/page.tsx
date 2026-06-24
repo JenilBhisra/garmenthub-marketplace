@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ShieldX, ArrowLeft } from "lucide-react";
+import { logoutUser } from "@/actions/auth";
 
 export const metadata = {
   title: "Unauthorized — GarmentHub",
@@ -32,6 +33,14 @@ export default function UnauthorizedPage() {
           >
             Go to my account
           </Link>
+          <form action={logoutUser} className="w-full">
+            <button
+              type="submit"
+              className="w-full flex items-center justify-center gap-2 border border-red-200 text-red-600 rounded-xl px-6 py-3 text-sm font-medium hover:bg-red-50 transition-colors"
+            >
+              Sign out / Switch account
+            </button>
+          </form>
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
@@ -78,6 +79,116 @@ async function main() {
       email: "admin@garmenthub.com",
       name: "Super Admin",
       role: "ADMIN",
+    },
+  });
+
+  // Test Accounts Password Hash
+  const testPasswordHash = bcrypt.hashSync("93277@jeNil", 12);
+
+  // ADMIN Test User
+  await prisma.user.upsert({
+    where: { email: "admin@garmenthub.local" },
+    update: {
+      passwordHash: testPasswordHash,
+    },
+    create: {
+      email: "admin@garmenthub.local",
+      name: "Test Admin",
+      role: "ADMIN",
+      passwordHash: testPasswordHash,
+    },
+  });
+
+  // CUSTOMER Test User
+  await prisma.user.upsert({
+    where: { email: "customer@garmenthub.local" },
+    update: {
+      passwordHash: testPasswordHash,
+    },
+    create: {
+      email: "customer@garmenthub.local",
+      name: "Test Customer",
+      role: "CUSTOMER",
+      passwordHash: testPasswordHash,
+    },
+  });
+
+  // SELLER Test User & Profile & Wallet
+  const sellerUser = await prisma.user.upsert({
+    where: { email: "seller@garmenthub.local" },
+    update: {
+      passwordHash: testPasswordHash,
+    },
+    create: {
+      email: "seller@garmenthub.local",
+      name: "Test Seller",
+      role: "SELLER",
+      passwordHash: testPasswordHash,
+    },
+  });
+
+  const sellerProfile = await prisma.sellerProfile.upsert({
+    where: { userId: sellerUser.id },
+    update: {
+      approvalStatus: "APPROVED",
+    },
+    create: {
+      userId: sellerUser.id,
+      storeName: "Test Seller Store",
+      storeSlug: "test-seller",
+      pickupAddress: "123, Fashion Street, Jaipur, RJ",
+      approvalStatus: "APPROVED",
+      commissionRate: 0.10,
+      GSTIN: "29AAAAA1111A1Z1",
+      PAN: "ABCDE1234F",
+      Aadhaar: "123456789012",
+      bankAccountHolder: "Test Seller",
+      bankAccountNumber: "99990123456789",
+      bankIFSC: "UTIB0000123",
+      bankName: "Axis Bank",
+      verifiedAt: new Date(),
+    },
+  });
+
+  await prisma.sellerWallet.upsert({
+    where: { sellerId: sellerProfile.id },
+    update: {},
+    create: {
+      sellerId: sellerProfile.id,
+      availableBalance: 100000,
+      pendingBalance: 5000,
+      totalEarned: 105000,
+    },
+  });
+
+  // B2B_VENDOR Test User & Profile
+  const b2bUser = await prisma.user.upsert({
+    where: { email: "b2b@garmenthub.local" },
+    update: {
+      passwordHash: testPasswordHash,
+    },
+    create: {
+      email: "b2b@garmenthub.local",
+      name: "Test B2B Vendor",
+      role: "B2B_VENDOR",
+      passwordHash: testPasswordHash,
+    },
+  });
+
+  await prisma.b2BProfile.upsert({
+    where: { userId: b2bUser.id },
+    update: {
+      approvalStatus: "APPROVED",
+    },
+    create: {
+      userId: b2bUser.id,
+      companyName: "Test B2B Company",
+      companySlug: "test-b2b",
+      GSTIN: "29AAAAA1111A1Z1",
+      PAN: "ABCDE1234F",
+      address: "456, Business Road, Ahmedabad, GJ",
+      approvalStatus: "APPROVED",
+      verifiedAt: new Date(),
     },
   });
 

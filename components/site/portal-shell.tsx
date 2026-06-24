@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Package, PlusSquare, ShoppingBag, MessageSquare, Wallet, BarChart3, Settings, LogOut } from "lucide-react";
+import { 
+  LayoutDashboard, Package, PlusSquare, ShoppingBag, MessageSquare, Wallet, BarChart3, Settings, LogOut,
+  UserCheck, Users, Users2, FolderTree, CreditCard, Coins, Percent, Image, Sparkles, AlertTriangle, FileText
+} from "lucide-react";
 import type { ComponentType } from "react";
 
 type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }> };
@@ -70,4 +73,23 @@ export const SELLER_NAV: NavItem[] = [
   { to: "/seller/wallet", label: "Wallet", icon: Wallet },
   { to: "/seller/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/seller/settings", label: "Settings", icon: Settings },
+];
+
+export const ADMIN_NAV: NavItem[] = [
+  { to: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/admin/requests", label: "Vendor Requests", icon: UserCheck },
+  { to: "/admin/sellers", label: "Sellers", icon: Users2 },
+  { to: "/admin/customers", label: "Customers", icon: Users },
+  { to: "/admin/products", label: "Products", icon: Package },
+  { to: "/admin/categories", label: "Categories", icon: FolderTree },
+  { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { to: "/admin/payments", label: "Payments", icon: CreditCard },
+  { to: "/admin/wallets", label: "Wallets", icon: Wallet },
+  { to: "/admin/settlements", label: "Settlements", icon: Coins },
+  { to: "/admin/commissions", label: "Commissions", icon: Percent },
+  { to: "/admin/banners", label: "Banners", icon: Image },
+  { to: "/admin/trending", label: "Trending", icon: Sparkles },
+  { to: "/admin/disputes", label: "Disputes", icon: AlertTriangle },
+  { to: "/admin/reports", label: "Reports", icon: FileText },
+  { to: "/admin/settings", label: "Settings", icon: Settings },
 ];
