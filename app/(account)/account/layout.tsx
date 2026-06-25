@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Package, Heart, MapPin, Bell, User, RotateCcw, LayoutDashboard } from "lucide-react";
+import { Package, Heart, MapPin, Bell, User, RotateCcw, LayoutDashboard, BarChart3, MessageSquare } from "lucide-react";
 import { CustomerLayout } from "@/components/site/layout";
 
 export default AccountLayout;
 
 const NAV = [
   { to: "/account", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { to: "/account/messages", label: "Messages", icon: MessageSquare },
+  { to: "/account/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/account/orders", label: "Orders", icon: Package },
   { to: "/account/wishlist", label: "Wishlist", icon: Heart },
   { to: "/account/addresses", label: "Addresses", icon: MapPin },

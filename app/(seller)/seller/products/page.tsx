@@ -112,6 +112,17 @@ export default async function SellerProductsPage() {
                           Store: {p.seller?.storeName || "Unknown"}
                         </div>
                       )}
+                      {p.isB2BEnabled && (
+                        <div className="mt-1">
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.2 text-[9px] font-semibold border ${
+                            p.isB2BApproved 
+                              ? "bg-success/15 text-success border-success/20" 
+                              : "bg-amber-50 text-amber-700 border-amber-200"
+                          }`}>
+                            B2B: {p.isB2BApproved ? "Approved" : "Pending Approval"}
+                          </span>
+                        </div>
+                      )}
                       {p.status === "REJECTED" && p.rejectionReason && (
                         <div className="text-[10px] text-red-600 font-normal mt-0.5">
                           Reason: {p.rejectionReason}

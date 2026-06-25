@@ -168,6 +168,7 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
   const [editingVariantIndex, setEditingVariantIndex] = useState<number | null>(null);
 
   // Tab 5: Wholesale & B2B
+  const [isB2BEnabled, setIsB2BEnabled] = useState(initialData?.isB2BEnabled || false);
   const [maxCapacity, setMaxCapacity] = useState(initialData?.maxCapacity || "");
   const [dispatchTime, setDispatchTime] = useState(initialData?.dispatchTime || "");
   const [packagingDetails, setPackagingDetails] = useState(initialData?.packagingDetails || "");
@@ -438,6 +439,7 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
     formData.append("description", longDescription);
     formData.append("categoryId", categoryId);
     formData.append("status", status);
+    formData.append("isB2BEnabled", isB2BEnabled.toString());
 
     // Advanced fields
     formData.append("manufacturerName", manufacturerName);
@@ -1172,6 +1174,24 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
               <div className="border-b border-stone-100 pb-2">
                 <h3 className="text-md font-semibold text-stone-900">Wholesale & Bulk Metadata</h3>
                 <p className="text-xs text-muted-foreground">Define B2B specifications. These remain optional wholesale parameters.</p>
+              </div>
+
+              <div className="flex items-center gap-2.5 p-4 bg-stone-50 rounded-xl border border-stone-200">
+                <input
+                  type="checkbox"
+                  id="isB2BEnabled"
+                  checked={isB2BEnabled}
+                  onChange={(e) => setIsB2BEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded border-stone-300 text-stone-950 focus:ring-stone-950 cursor-pointer"
+                />
+                <div className="grid gap-0.5">
+                  <label htmlFor="isB2BEnabled" className="text-xs font-semibold text-stone-900 cursor-pointer select-none">
+                    Enable B2B Wholesale Marketplace Visibility
+                  </label>
+                  <p className="text-[10px] text-stone-500">
+                    This product will be eligible to show in the B2B catalog once approved by the administrator.
+                  </p>
+                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">

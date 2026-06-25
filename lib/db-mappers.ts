@@ -49,6 +49,16 @@ export function mapDbProductToMockProduct(dbProduct: DbProductWithRelations): Mo
     bulkPrice: firstVariant?.bulkPrice || undefined,
     tags,
     sellerProfileId: dbProduct.sellerId,
+    variants: variants.map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      size: v.size,
+      color: v.color,
+      mrp: v.mrp,
+      sellingPrice: v.sellingPrice,
+      stock: v.stock,
+      images: v.images,
+    })),
 
     // Advanced fields (Phase 6)
     manufacturerName: dbProduct.manufacturerName || undefined,

@@ -6,10 +6,12 @@ import { ProductCard } from "@/components/site/product-card";
 import { prisma } from "@/lib/prisma";
 import { mapDbProductToMockProduct } from "@/lib/db-mappers";
 import { CATEGORIES, HERO_SLIDES, LOCAL_STORES, type Product } from "@/lib/mock-data";
+import { trackPageView } from "@/actions/analytics";
 
 export default Home;
 
 async function Home() {
+  await trackPageView("HOMEPAGE");
   const dbProducts = await prisma.product.findMany({
     where: { status: "ACTIVE" },
     include: {

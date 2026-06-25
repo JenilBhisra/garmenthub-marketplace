@@ -1,19 +1,26 @@
+import { auth } from "@/auth";
+import { redirect } from "next/navigation";
+import AdminReportsClient from "./reports-client";
+import { Role } from "@prisma/client";
 
+export const metadata = {
+  title: "Compile Operational Reports — GarmentHub Admin",
+};
 
-export default function Page() {
+export default async function AdminReportsPage() {
+  const session = await auth();
+  if (!session?.user || session.user.role !== Role.ADMIN) {
+    redirect("/unauthorized");
+  }
+
   return (
-    <div className="space-y-5">
-      <h1 className="font-display text-3xl">Reports</h1>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {["Sales report","Seller payouts","Tax (GST) summary","Refunds","Inventory","Customer cohort"].map((r) => (
-          <div key={r} className="rounded-md border border-border bg-card p-5">
-            <div className="font-medium">{r}</div>
-            <div className="mt-1 text-xs text-muted-foreground">Generate CSV/PDF for any date range.</div>
-            <button className="mt-3 rounded-md border border-input px-3 py-1.5 text-xs">Generate</button>
-          </div>
-        ))}
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-3xl font-light text-stone-900">Marketplace Reports</h1>
+        <p className="text-sm text-stone-500 mt-1">Compile and export spreadsheet reports across sellers, orders, products, and clients.</p>
       </div>
+
+      <AdminReportsClient />
     </div>
   );
 }
-

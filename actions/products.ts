@@ -2,10 +2,14 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { ProductStatus } from "@prisma/client";
+import { ProductStatus, NotificationType } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import fs from "fs/promises";
 import path from "path";
+import { sendInAppNotification } from "@/actions/notifications";
+import { sendNotificationEmail } from "@/lib/email";
+import { rateLimit } from "@/lib/rate-limit";
+import { createAuditLog } from "@/actions/audit";
 
 // Helper function to save a file locally in public/uploads
 async function saveUploadedFile(file: File): Promise<string> {
@@ -26,6 +30,11 @@ export async function createProduct(formData: FormData) {
   const session = await auth();
   if (!session?.user || (session.user.role !== "SELLER" && session.user.role !== "ADMIN")) {
     return { success: false, error: "Unauthorized" };
+  }
+
+  const limit = await rateLimit("product_create", session.user.id);
+  if (!limit.success) {
+    return { success: false, error: "Too many product creation attempts. Please try again in an hour." };
   }
 
   let sellerId: string;
@@ -60,6 +69,7 @@ export async function createProduct(formData: FormData) {
   const description = (formData.get("description") as string) || "";
   const categoryId = (formData.get("categoryId") as string) || "";
   const status = (formData.get("status") as ProductStatus) || "DRAFT";
+  const isB2BEnabled = formData.get("isB2BEnabled") === "true" || formData.get("isB2BEnabled") === "on";
 
   // Advanced listings properties (Phase 6)
   const manufacturerName = formData.get("manufacturerName") as string | null;
@@ -206,7 +216,8 @@ export async function createProduct(formData: FormData) {
           description,
           images: uploadedImages,
           status: initialStatus,
-          isB2BEnabled: false,
+          isB2BEnabled,
+          isB2BApproved: false,
           createdById: session.user.id,
           videoUrl: uploadedVideoUrl,
           manufacturerName,
@@ -273,6 +284,9 @@ export async function createProduct(formData: FormData) {
     revalidatePath("/seller/products");
     revalidatePath("/admin/products");
     revalidatePath("/");
+
+    await createAuditLog("CREATE_PRODUCT", "Product", result.product.id, null, { name, brand, isB2BEnabled, variantsCount: variants.length });
+
     return { success: true, productId: result.product.id };
   } catch (error: unknown) {
     console.error("createProduct error:", error);
@@ -312,6 +326,16 @@ export async function updateProduct(id: string, formData: FormData) {
   const description = (formData.get("description") as string) || "";
   const categoryId = (formData.get("categoryId") as string) || "";
   const status = (formData.get("status") as ProductStatus) || "DRAFT";
+  const isB2BEnabled = formData.get("isB2BEnabled") === "true" || formData.get("isB2BEnabled") === "on";
+  let isB2BApproved = product.isB2BApproved;
+  if (session.user.role === "SELLER") {
+    isB2BApproved = false;
+  } else if (session.user.role === "ADMIN") {
+    const adminApprovedVal = formData.get("isB2BApproved");
+    if (adminApprovedVal !== null) {
+      isB2BApproved = adminApprovedVal === "true" || adminApprovedVal === "on";
+    }
+  }
 
   // Advanced listings properties (Phase 6)
   const manufacturerName = formData.get("manufacturerName") as string | null;
@@ -460,6 +484,8 @@ export async function updateProduct(id: string, formData: FormData) {
           description,
           images: finalImages,
           status: targetStatus,
+          isB2BEnabled,
+          isB2BApproved,
           videoUrl: finalVideoUrl,
           manufacturerName,
           modelNumber,
@@ -555,6 +581,9 @@ export async function updateProduct(id: string, formData: FormData) {
     revalidatePath("/admin/products");
     revalidatePath(`/product/${id}`);
     revalidatePath("/");
+
+    await createAuditLog("UPDATE_PRODUCT", "Product", id, { name: product.name, status: product.status }, { name, status: targetStatus });
+
     return { success: true };
   } catch (error: unknown) {
     console.error("updateProduct error:", error);
@@ -595,6 +624,9 @@ export async function deleteProduct(id: string) {
     revalidatePath("/seller/products");
     revalidatePath("/admin/products");
     revalidatePath("/");
+
+    await createAuditLog("DELETE_PRODUCT", "Product", id, { name: product.name, status: product.status }, null);
+
     return { success: true };
   } catch (error: unknown) {
     console.error("deleteProduct error:", error);
@@ -616,24 +648,147 @@ export async function moderateProduct(
   const status = action === "APPROVE" ? "ACTIVE" : "REJECTED";
 
   try {
-    await prisma.product.update({
+    const product = await prisma.product.update({
       where: { id },
       data: {
         status,
         approvedById: session.user.id,
         approvedAt: new Date(),
         rejectionReason: action === "REJECT" ? rejectionReason || "Rejected by administrator" : null,
+      },
+      include: {
+        seller: {
+          include: { user: true }
+        }
       }
     });
+
+    // Send notifications to the seller
+    if (action === "APPROVE") {
+      sendInAppNotification(
+        product.seller.userId,
+        NotificationType.PRODUCT_APPROVED,
+        "Product Approved",
+        `Your product "${product.name}" has been approved and is now active.`,
+        "/seller/products"
+      ).catch(err => console.error("Product Approved in-app notification failed:", err));
+
+      sendNotificationEmail(
+        product.seller.user.email,
+        `Your Product "${product.name}" Has Been Approved`,
+        "SELLER_PRODUCT_APPROVED",
+        {
+          sellerName: product.seller.user.name || "Seller",
+          productName: product.name
+        }
+      ).catch(err => console.error("Product Approved email failed:", err));
+    } else {
+      sendInAppNotification(
+        product.seller.userId,
+        NotificationType.PRODUCT_REJECTED,
+        "Product Rejected",
+        `Your product submission "${product.name}" was not approved. Reason: ${rejectionReason || "Validation failed"}`,
+        "/seller/products"
+      ).catch(err => console.error("Product Rejected in-app notification failed:", err));
+
+      sendNotificationEmail(
+        product.seller.user.email,
+        `Product Submission Rejected: "${product.name}"`,
+        "SELLER_PRODUCT_REJECTED",
+        {
+          sellerName: product.seller.user.name || "Seller",
+          productName: product.name,
+          reason: rejectionReason || "Validation failed"
+        }
+      ).catch(err => console.error("Product Rejected email failed:", err));
+    }
 
     revalidatePath("/seller/products");
     revalidatePath("/admin/products");
     revalidatePath(`/product/${id}`);
     revalidatePath("/");
+
+    await createAuditLog("MODERATE_PRODUCT", "Product", id, null, { status, rejectionReason });
+
     return { success: true };
   } catch (error: unknown) {
     console.error("moderateProduct error:", error);
     const message = error instanceof Error ? error.message : "Failed to moderate product";
+    return { success: false, error: message };
+  }
+}
+
+export async function moderateB2BProduct(id: string, approve: boolean) {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "ADMIN") {
+    return { success: false, error: "Unauthorized: Admin access required." };
+  }
+
+  try {
+    const product = await prisma.product.update({
+      where: { id },
+      data: {
+        isB2BApproved: approve,
+      },
+      include: {
+        seller: {
+          include: { user: true }
+        }
+      }
+    });
+
+    // Send notifications to the seller
+    if (approve) {
+      sendInAppNotification(
+        product.seller.userId,
+        NotificationType.PRODUCT_APPROVED,
+        "B2B Product Approved",
+        `Your B2B product request for "${product.name}" has been approved.`,
+        "/seller/products"
+      ).catch(err => console.error("B2B Product Approved in-app failed:", err));
+
+      sendNotificationEmail(
+        product.seller.user.email,
+        `Your B2B Product Listing "${product.name}" Approved`,
+        "SELLER_PRODUCT_APPROVED",
+        {
+          sellerName: product.seller.user.name || "Seller",
+          productName: `${product.name} (B2B)`
+        }
+      ).catch(err => console.error("B2B Product Approved email failed:", err));
+    } else {
+      sendInAppNotification(
+        product.seller.userId,
+        NotificationType.PRODUCT_REJECTED,
+        "B2B Product Rejected",
+        `Your B2B product request for "${product.name}" has been rejected.`,
+        "/seller/products"
+      ).catch(err => console.error("B2B Product Rejected in-app failed:", err));
+
+      sendNotificationEmail(
+        product.seller.user.email,
+        `B2B Product Listing Rejected: "${product.name}"`,
+        "SELLER_PRODUCT_REJECTED",
+        {
+          sellerName: product.seller.user.name || "Seller",
+          productName: `${product.name} (B2B)`,
+          reason: "B2B catalog criteria not met"
+        }
+      ).catch(err => console.error("B2B Product Rejected email failed:", err));
+    }
+
+    revalidatePath("/seller/products");
+    revalidatePath("/admin/products");
+    revalidatePath(`/product/${id}`);
+    revalidatePath("/b2b");
+    revalidatePath("/");
+
+    await createAuditLog("MODERATE_B2B_PRODUCT", "Product", id, null, { isB2BApproved: approve });
+
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("moderateB2BProduct error:", error);
+    const message = error instanceof Error ? error.message : "Failed to moderate B2B status";
     return { success: false, error: message };
   }
 }

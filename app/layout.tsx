@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "@/providers/session-provider";
+import { CartProvider } from "@/providers/cart-provider";
+import { WishlistProvider } from "@/providers/wishlist-provider";
+import { Toaster } from "sonner";
 import { auth } from "@/auth";
+import { validateEnvironment } from "@/lib/env-check";
+
 
 const inter = Inter({
   variable: "--font-sans",
@@ -25,6 +30,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  validateEnvironment();
   const session = await auth();
 
   return (
@@ -34,7 +40,12 @@ export default async function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <SessionProvider session={session}>
-          {children}
+          <CartProvider>
+            <WishlistProvider>
+              {children}
+              <Toaster position="bottom-right" richColors />
+            </WishlistProvider>
+          </CartProvider>
         </SessionProvider>
       </body>
     </html>

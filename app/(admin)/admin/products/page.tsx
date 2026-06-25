@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import { SmartImage } from "@/components/site/smart-image";
-import { moderateProduct } from "@/actions/products";
+import { moderateProduct, moderateB2BProduct } from "@/actions/products";
 import { Check, X } from "lucide-react";
 
 export default async function AdminProductsPage() {
@@ -37,13 +37,14 @@ export default async function AdminProductsPage() {
               <th className="px-4 py-3 text-left">Price</th>
               <th className="px-4 py-3 text-left">Stock</th>
               <th className="px-4 py-3 text-left">Status</th>
+              <th className="px-4 py-3 text-left">B2B Status</th>
               <th className="px-4 py-3 text-left">Moderation Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {products.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
                   No products found in the database.
                 </td>
               </tr>
@@ -92,6 +93,49 @@ export default async function AdminProductsPage() {
                       <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium uppercase ${statusClass}`}>
                         {p.status}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {!p.isB2BEnabled ? (
+                        <span className="text-xs text-stone-400">Disabled</span>
+                      ) : p.isB2BApproved ? (
+                        <div className="flex flex-col gap-1 items-start">
+                          <span className="inline-flex rounded-full bg-success/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-success">
+                            Approved
+                          </span>
+                          <form
+                            action={async () => {
+                              "use server";
+                              await moderateB2BProduct(p.id, false);
+                            }}
+                          >
+                            <button
+                              type="submit"
+                              className="text-[10px] text-red-600 hover:text-red-700 font-medium hover:underline mt-1"
+                            >
+                              Revoke Approval
+                            </button>
+                          </form>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1 items-start">
+                          <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-amber-850">
+                            Requested
+                          </span>
+                          <form
+                            action={async () => {
+                              "use server";
+                              await moderateB2BProduct(p.id, true);
+                            }}
+                          >
+                            <button
+                              type="submit"
+                              className="inline-flex items-center gap-0.5 bg-amber-600 text-white text-[10px] font-semibold px-2 py-1 rounded hover:bg-amber-500 transition-colors mt-1"
+                            >
+                              <Check className="h-2.5 w-2.5" /> Approve B2B
+                            </button>
+                          </form>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       {p.status === "PENDING_REVIEW" ? (

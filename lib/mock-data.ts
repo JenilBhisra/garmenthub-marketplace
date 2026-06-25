@@ -22,6 +22,16 @@ export type Product = {
   bulkPrice?: number;
   tags?: string[];
   sellerProfileId?: string;
+  variants?: {
+    id: string;
+    sku: string | null;
+    size: string | null;
+    color: string | null;
+    mrp: number;
+    sellingPrice: number;
+    stock: number;
+    images: string[];
+  }[];
 
   // Advanced listing optional fields
   manufacturerName?: string;

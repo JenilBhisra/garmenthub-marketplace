@@ -1,17 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Search, Heart, ShoppingBag, User, Menu, MapPin, LogIn, LogOut } from "lucide-react";
 import { useState } from "react";
 import { CATEGORIES } from "@/lib/mock-data";
 import { useAuth } from "@/hooks/use-auth";
+import { useWishlist } from "@/providers/wishlist-provider";
+import { useCart } from "@/providers/cart-provider";
+import { NotificationBell } from "@/components/site/notification-bell";
 
 export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState("");
   const { user, isAuthenticated, logout } = useAuth();
+  const { cartItemsCount } = useCart();
+  const { wishlistCount } = useWishlist();
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      setMobileOpen(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
@@ -40,14 +55,16 @@ export function SiteHeader() {
           <span className="font-display text-2xl tracking-tight">GarmentHub</span>
         </Link>
 
-        <div className="relative ml-2 hidden flex-1 md:block">
+        <form onSubmit={handleSearch} className="relative ml-2 hidden flex-1 md:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search for sarees, sneakers, brands…"
             className="h-10 w-full rounded-full border border-input bg-muted/40 pl-10 pr-4 text-sm outline-none transition focus:border-accent focus:bg-background"
           />
-        </div>
+        </form>
 
         <nav className="ml-auto flex items-center gap-1">
           {/* Account dropdown */}
@@ -98,12 +115,18 @@ export function SiteHeader() {
             )}
           </div>
 
-          <Link href="/account/wishlist" className="grid h-10 w-10 place-items-center rounded-md hover:bg-muted" aria-label="Wishlist">
+          {isAuthenticated && <NotificationBell />}
+          <Link href="/account/wishlist" className="relative grid h-10 w-10 place-items-center rounded-md hover:bg-muted" aria-label="Wishlist">
             <Heart className="h-5 w-5" />
+            {wishlistCount > 0 && (
+              <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-medium text-accent-foreground">{wishlistCount}</span>
+            )}
           </Link>
           <Link href="/cart" className="relative grid h-10 w-10 place-items-center rounded-md hover:bg-muted" aria-label="Cart">
             <ShoppingBag className="h-5 w-5" />
-            <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-medium text-accent-foreground">2</span>
+            {cartItemsCount > 0 && (
+              <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-medium text-accent-foreground">{cartItemsCount}</span>
+            )}
           </Link>
         </nav>
       </div>
@@ -130,14 +153,16 @@ export function SiteHeader() {
       {mobileOpen && (
         <div className="border-t border-border lg:hidden">
           <div className="container-page space-y-2 py-3">
-            <div className="relative">
+            <form onSubmit={handleSearch} className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search products"
                 className="h-10 w-full rounded-full border border-input bg-muted/40 pl-10 pr-4 text-sm outline-none"
               />
-            </div>
+            </form>
             {/* Mobile auth links */}
             <div className="flex gap-2">
               {isAuthenticated ? (

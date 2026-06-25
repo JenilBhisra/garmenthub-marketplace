@@ -4,8 +4,58 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { rateLimit } from "@/lib/rate-limit";
+import { createAuditLog } from "@/actions/audit";
 import fs from "fs/promises";
 import path from "path";
+import { sendInAppNotification } from "@/actions/notifications";
+import { sendNotificationEmail } from "@/lib/email";
+import { NotificationType } from "@prisma/client";
+
+async function notifyAdminsOfKYC(
+  profileType: "Seller" | "B2B Buyer",
+  profileName: string,
+  isSuspicious: boolean,
+  suspiciousReasons: string[]
+) {
+  try {
+    const admins = await prisma.user.findMany({ where: { role: "ADMIN" } });
+    for (const admin of admins) {
+      if (isSuspicious) {
+        await sendInAppNotification(
+          admin.id,
+          NotificationType.SUSPICIOUS_KYC,
+          "Suspicious KYC Flagged",
+          `KYC submission from ${profileType} "${profileName}" triggered validation warnings.`,
+          "/admin/kyc"
+        );
+        
+        await sendNotificationEmail(
+          admin.email,
+          "⚠️ WARNING: KYC Compliance Alert",
+          "ADMIN_SUSPICIOUS_KYC_ALERT",
+          {
+            profileType,
+            profileName,
+            warnings: suspiciousReasons,
+          }
+        );
+      } else {
+        await sendNotificationEmail(
+          admin.email,
+          "New KYC Verification Request",
+          "ADMIN_NEW_KYC_REQUEST",
+          {
+            profileType,
+            profileName,
+          }
+        );
+      }
+    }
+  } catch (err) {
+    console.error("Failed to notify admins of KYC:", err);
+  }
+}
 
 // Verhoeff algorithm multiplication table
 const d = [
@@ -87,6 +137,11 @@ export async function submitSellerKYC(formData: FormData) {
   const session = await auth();
   if (!session?.user || session.user.role !== "SELLER") {
     return { success: false, error: "Unauthorized" };
+  }
+
+  const limit = await rateLimit("kyc", session.user.id);
+  if (!limit.success) {
+    return { success: false, error: "Too many KYC submission attempts. Please try again in an hour." };
   }
 
   const sellerProfile = await prisma.sellerProfile.findUnique({
@@ -285,6 +340,22 @@ export async function submitSellerKYC(formData: FormData) {
       }
     });
 
+    // Notify admins of new KYC submission
+    notifyAdminsOfKYC(
+      "Seller",
+      sellerProfile.storeName,
+      isSuspicious,
+      suspiciousReasons
+    ).catch((err) => console.error("Admin KYC notification failed:", err));
+
+    await createAuditLog(
+      "SUBMIT_SELLER_KYC",
+      "SellerKYC",
+      sellerId,
+      existingKyc ? { gstNumber: existingKyc.gstNumber, status: existingKyc.status } : null,
+      { gstNumber, panNumber, idNumber, bankAccountNumber, isSuspicious }
+    );
+
     revalidatePath("/seller/kyc");
     revalidatePath("/admin/kyc");
     return { success: true };
@@ -298,6 +369,11 @@ export async function submitB2BKYC(formData: FormData) {
   const session = await auth();
   if (!session?.user || session.user.role !== "B2B_VENDOR") {
     return { success: false, error: "Unauthorized" };
+  }
+
+  const limit = await rateLimit("kyc", session.user.id);
+  if (!limit.success) {
+    return { success: false, error: "Too many KYC submission attempts. Please try again in an hour." };
   }
 
   const b2bProfile = await prisma.b2BProfile.findUnique({
@@ -496,6 +572,22 @@ export async function submitB2BKYC(formData: FormData) {
       }
     });
 
+    // Notify admins of new B2B KYC submission
+    notifyAdminsOfKYC(
+      "B2B Buyer",
+      b2bProfile.companyName,
+      isSuspicious,
+      suspiciousReasons
+    ).catch((err) => console.error("Admin B2B KYC notification failed:", err));
+
+    await createAuditLog(
+      "SUBMIT_B2B_KYC",
+      "B2BKYC",
+      b2bId,
+      existingKyc ? { gstNumber: existingKyc.gstNumber, status: existingKyc.status } : null,
+      { gstNumber, panNumber, idNumber, bankAccountNumber, isSuspicious }
+    );
+
     revalidatePath("/b2b/kyc");
     revalidatePath("/admin/kyc");
     return { success: true };
@@ -520,27 +612,71 @@ export async function reviewKYC(
   const verifiedAt = status === "APPROVED" ? new Date() : null;
 
   try {
+    let targetUserId = "";
+    let profileName = "";
+
     if (type === "SELLER") {
-      await prisma.sellerKYC.update({
+      const kyc = await prisma.sellerKYC.update({
         where: { id: kycId },
         data: {
           status,
           verifiedById,
           verifiedAt,
           rejectionReason: status === "REJECTED" ? rejectionReason || "Rejected by administrator" : null,
-        }
+        },
+        include: {
+          seller: {
+            include: { user: true },
+          },
+        },
       });
+      targetUserId = kyc.seller.userId;
+      profileName = kyc.seller.storeName;
     } else {
-      await prisma.b2BKYC.update({
+      const kyc = await prisma.b2BKYC.update({
         where: { id: kycId },
         data: {
           status,
           verifiedById,
           verifiedAt,
           rejectionReason: status === "REJECTED" ? rejectionReason || "Rejected by administrator" : null,
-        }
+        },
+        include: {
+          b2b: {
+            include: { user: true },
+          },
+        },
       });
+      targetUserId = kyc.b2b.userId;
+      profileName = kyc.b2b.companyName;
     }
+
+    // Trigger in-app notifications
+    if (status === "APPROVED") {
+      sendInAppNotification(
+        targetUserId,
+        NotificationType.KYC_APPROVED,
+        "KYC Approved",
+        `Congratulations! Your business KYC for "${profileName}" has been approved.`,
+        type === "SELLER" ? "/seller/kyc" : "/b2b/kyc"
+      ).catch((err) => console.error("KYC Approved in-app failed:", err));
+    } else if (status === "REJECTED") {
+      sendInAppNotification(
+        targetUserId,
+        NotificationType.KYC_REJECTED,
+        "KYC Rejected",
+        `Your business KYC for "${profileName}" was rejected. Reason: ${rejectionReason || "Validation failure"}`,
+        type === "SELLER" ? "/seller/kyc" : "/b2b/kyc"
+      ).catch((err) => console.error("KYC Rejected in-app failed:", err));
+    }
+
+    await createAuditLog(
+      "REVIEW_KYC",
+      type === "SELLER" ? "SellerProfile" : "B2BProfile",
+      kycId,
+      { status: "PENDING_REVIEW" },
+      { status, rejectionReason }
+    );
 
     revalidatePath("/seller/kyc");
     revalidatePath("/b2b/kyc");

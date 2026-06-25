@@ -31,6 +31,7 @@ enum ProductStatus {
 enum OrderStatus {
   PENDING
   CONFIRMED
+  PROCESSING
   PACKED
   SHIPPED
   DELIVERED
@@ -44,6 +45,8 @@ enum PaymentStatus {
   PENDING
   PAID
   FAILED
+  CANCELLED
+  REFUNDED
 }
 
 enum ShippingStatus {
@@ -82,6 +85,16 @@ model User {
   orders        Order[]
   accounts      Account[]
   sessions      Session[]
+  notifications Notification[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+  questions     ProductQuestion[]
+  reviewReports ReviewReport[]
+  conversations ConversationParticipant[]
+  messages      Message[]
+  reactions     MessageReaction[]
+  auditLogs     AuditLog[]
+  lastActiveAt  DateTime?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }
@@ -148,18 +161,24 @@ model SellerProfile {
   orders             Order[]
   wallet             SellerWallet?
   kyc                SellerKYC?
+  quotes             Quote[]
+  answers            ProductAnswer[]
+  coupons            Coupon[]        // Seller-scoped coupons
+  promotions         Promotion[]     // Seller-created promotions
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 }
 
 model Category {
-  id        String    @id @default(uuid())
-  name      String
-  slug      String    @unique
-  image     String?
-  products  Product[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id         String      @id @default(uuid())
+  name       String
+  slug       String      @unique
+  image      String?
+  products   Product[]
+  coupons    Coupon[]    // Category-scoped coupons
+  promotions Promotion[] // Category promotions
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
 }
 
 model Product {
@@ -175,10 +194,16 @@ model Product {
   images       String[]
   status          ProductStatus  @default(DRAFT)
   isB2BEnabled    Boolean        @default(false)
+  isB2BApproved   Boolean        @default(false)
   isFeatured      Boolean        @default(false)
   rating          Float          @default(0)
+  averageRating   Float          @default(0)
   reviewsCount    Int            @default(0)
   variants        ProductVariant[]
+  rfqs            RFQ[]
+  reviews         Review[]
+  wishlists       Wishlist[]
+  questions       ProductQuestion[]
   createdById     String?
   approvedById    String?
   approvedAt      DateTime?
@@ -216,6 +241,11 @@ model Product {
   returnPolicy      String?
   replacementPolicy String?
 
+  coupons           Coupon[]         // Product-scoped coupons
+  promotionProducts PromotionProduct[] // Products included in promotions
+  analytics         ProductAnalytics?
+  conversations     Conversation[]
+
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -244,12 +274,13 @@ model ProductVariant {
 }
 
 model Cart {
-  id        String     @id @default(uuid())
-  userId    String     @unique
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items     CartItem[]
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id                 String     @id @default(uuid())
+  userId             String     @unique
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items              CartItem[]
+  appliedCouponCode  String?    // Coupon code persisted between page loads
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
 }
 
 model CartItem {
@@ -274,7 +305,11 @@ model Order {
   shippingFee             Float
   platformFee             Float
   commissionAmount        Float
+  discountAmount          Float          @default(0) // Coupon/promotion discount applied
   totalAmount             Float
+  couponId                String?        // Reference to coupon used (if any)
+  coupon                  Coupon?        @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponUsages            CouponUsage[]
   status                  OrderStatus    @default(PENDING)
   paymentStatus           PaymentStatus  @default(PENDING)
   paymentMethod           String?
@@ -285,6 +320,9 @@ model Order {
   shippingAddress         String
   items                   OrderItem[]
   commissions             Commission[]
+  paymentTransactions     PaymentTransaction[]
+  shipment                Shipment?
+  conversations           Conversation[]
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
 
@@ -305,6 +343,7 @@ model OrderItem {
   variantSnapshot Json // Freezes size, color, SKU
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+  review          Review?
 }
 
 model SellerWallet {
@@ -360,6 +399,7 @@ model B2BProfile {
   kyc            B2BKYC?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
+  rfqs           RFQ[]
 
   @@index([approvalStatus])
 }
@@ -441,3 +481,565 @@ model B2BKYC {
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 }
+
+enum RFQStatus {
+  PENDING
+  RESPONDED
+  CLOSED
+}
+
+enum QuoteStatus {
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+model RFQ {
+  id             String      @id @default(uuid())
+  buyerId        String
+  buyer          B2BProfile  @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity       Int
+  targetPrice    Float
+  deliveryCity   String
+  notes          String?
+  status         RFQStatus   @default(PENDING)
+  quotes         Quote[]
+
+  // Audit timestamps
+  respondedAt    DateTime?
+  closedAt       DateTime?
+  lastResponseAt DateTime?
+  conversations  Conversation[]
+
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([buyerId])
+  @@index([productId])
+  @@index([status])
+}
+
+model Quote {
+  id              String         @id @default(uuid())
+  rfqId           String
+  rfq             RFQ            @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  sellerId        String
+  seller          SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  price           Float
+  moq             Int
+  leadTime        String
+  validityDate    DateTime
+  notes           String?
+  status          QuoteStatus    @default(SENT)
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([rfqId])
+  @@index([sellerId])
+  @@index([status])
+}
+
+enum NotificationType {
+  ORDER_PLACED
+  ORDER_CONFIRMED
+  ORDER_SHIPPED
+  ORDER_DELIVERED
+  ORDER_CANCELLED
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  RFQ_RECEIVED
+  RFQ_RESPONDED
+  PRODUCT_APPROVED
+  PRODUCT_REJECTED
+  KYC_APPROVED
+  KYC_REJECTED
+  SELLER_APPROVED
+  SELLER_REJECTED
+  B2B_APPROVED
+  B2B_REJECTED
+  SUSPICIOUS_KYC
+  REVIEW_RECEIVED
+  REVIEW_REPLY
+  QUESTION_RECEIVED
+  QUESTION_ANSWERED
+  COUPON_CREATED
+  PROMOTION_APPROVED
+  PROMOTION_REJECTED
+  PROMOTION_STARTED
+  PROMOTION_EXPIRED
+  NEW_MESSAGE
+  NEW_SUPPORT_MESSAGE
+  RFQ_CHAT_MESSAGE
+  ORDER_CHAT_MESSAGE
+}
+
+enum ShipmentStatus {
+  PENDING
+  PACKED
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  RETURNED
+  CANCELLED
+}
+
+model PaymentTransaction {
+  id              String        @id @default(uuid())
+  orderId         String
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customerId      String
+  paymentProvider String        // e.g. "Razorpay", "COD"
+  paymentMethod   String        // e.g. "Razorpay", "COD"
+  transactionId   String?       @unique
+  amount          Float
+  currency        String        @default("INR")
+  status          PaymentStatus @default(PENDING)
+  gatewayResponse Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([status])
+}
+
+model Shipment {
+  id                    String         @id @default(uuid())
+  orderId               String         @unique
+  order                 Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  courierName           String?
+  trackingNumber        String?
+  trackingUrl           String?
+  estimatedDeliveryDate DateTime?
+  shippedAt             DateTime?
+  deliveredAt           DateTime?
+  shippingStatus        ShipmentStatus @default(PENDING)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([shippingStatus])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model Review {
+  id                 String         @id @default(uuid())
+  userId             String
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId          String
+  product            Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItemId        String?        @unique
+  orderItem          OrderItem?     @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  rating             Int            // 1-5 validation
+  title              String
+  comment            String
+  isVerifiedPurchase Boolean        @default(false)
+  sellerReply        String?
+  isHidden           Boolean        @default(false)
+  images             ReviewImage[]
+  reports            ReviewReport[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([productId])
+}
+
+model ReviewImage {
+  id       String @id @default(uuid())
+  reviewId String
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  imageUrl String
+}
+
+model ReviewReport {
+  id        String   @id @default(uuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason    String
+  createdAt DateTime @default(now())
+}
+
+model Wishlist {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@index([productId])
+}
+
+model ProductQuestion {
+  id        String          @id @default(uuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  question  String
+  isHidden  Boolean         @default(false)
+  answers   ProductAnswer[]
+  createdAt DateTime        @default(now())
+
+  @@index([userId])
+  @@index([productId])
+}
+
+model ProductAnswer {
+  id         String          @id @default(uuid())
+  questionId String
+  question   ProductQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  sellerId   String
+  seller     SellerProfile   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  answer     String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([questionId])
+  @@index([sellerId])
+}
+
+// ============================================================
+// PHASE 12 — COUPONS & PROMOTIONS
+// ============================================================
+
+enum CouponDiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum CouponStatus {
+  ACTIVE
+  INACTIVE
+  EXPIRED
+}
+
+enum PromotionStatus {
+  DRAFT
+  ACTIVE
+  SCHEDULED
+  EXPIRED
+  INACTIVE
+}
+
+enum PromotionType {
+  PRODUCT_DISCOUNT
+  CATEGORY_DISCOUNT
+  SITEWIDE
+  SELLER_SPECIFIC
+}
+
+// Coupon — created by admin (any scope) or seller (own products only, no sitewide)
+model Coupon {
+  id                String             @id @default(uuid())
+  code              String             @unique
+  description       String?
+  discountType      CouponDiscountType
+  discountValue     Float              // Percentage 1-100 or fixed INR amount
+  minimumOrderAmount Float             @default(0)
+  maximumDiscount   Float?             // Cap on discount for PERCENTAGE coupons
+  usageLimit        Int?               // Total usages allowed (null = unlimited)
+  perUserLimit      Int                @default(1)
+  usageCount        Int                @default(0)
+  startDate         DateTime
+  endDate           DateTime
+  status            CouponStatus       @default(ACTIVE)
+  // Targeting — null means unrestricted for that field
+  sellerId          String?            // If set, only applies to this seller's products
+  seller            SellerProfile?     @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  categoryId        String?            // If set, only applies to this category
+  category          Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  productId         String?            // If set, only applies to this product
+  product           Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  // Creator
+  createdByAdminId  String?            // Set if created by admin
+  createdBySellerId String?            // Set if created by seller (auto-linked)
+  usages            CouponUsage[]
+  orders            Order[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([code])
+  @@index([status])
+  @@index([sellerId])
+}
+
+// CouponUsage — one record per (coupon × order × user)
+model CouponUsage {
+  id        String   @id @default(uuid())
+  couponId  String
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId    String
+  discount  Float    // Actual discount applied in this order
+  createdAt DateTime @default(now())
+
+  @@index([couponId])
+  @@index([userId])
+  @@index([orderId])
+}
+
+// Promotion — automatic price reductions (no code needed). Sellers create these; admins approve.
+model Promotion {
+  id              String          @id @default(uuid())
+  name            String
+  description     String?
+  type            PromotionType
+  discountType    CouponDiscountType
+  discountValue   Float
+  status          PromotionStatus @default(DRAFT)
+  approvalStatus  ApprovalStatus  @default(PENDING) // PENDING until admin approves (seller promotions)
+  rejectionReason String?
+  startDate       DateTime
+  endDate         DateTime
+  // Scope
+  sellerId        String?         // Seller who owns this promotion
+  seller          SellerProfile?  @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  categoryId      String?         // For CATEGORY_DISCOUNT type
+  category        Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  // Admin-created promotions have approvalStatus = APPROVED by default
+  createdByAdmin  Boolean         @default(false)
+  products        PromotionProduct[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([status])
+  @@index([approvalStatus])
+  @@index([sellerId])
+  @@index([startDate])
+  @@index([endDate])
+}
+
+// PromotionProduct — links promotion to specific products
+model PromotionProduct {
+  id          String    @id @default(uuid())
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, productId])
+  @@index([promotionId])
+  @@index([productId])
+}
+
+// ============================================================
+// PHASE 13 — ANALYTICS
+// ============================================================
+
+model ProductAnalytics {
+  productId     String   @id
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  views         Int      @default(0)
+  wishlistCount Int      @default(0)
+  cartAdds      Int      @default(0)
+  purchases     Int      @default(0)
+  updatedAt     DateTime @updatedAt
+}
+
+model PageAnalytics {
+  id        String   @id @default(uuid())
+  pageType  String   // "HOMEPAGE" | "PRODUCT_PAGE" | "CATEGORY_PAGE" | "SEARCH_PAGE" | "B2B_PAGE"
+  productId String?
+  createdAt DateTime @default(now())
+
+  @@index([pageType])
+  @@index([createdAt])
+}
+
+model SearchAnalytics {
+  id        String   @id @default(uuid())
+  keyword   String
+  noResults Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([keyword])
+  @@index([createdAt])
+}
+
+// ============================================================
+// PHASE 14 — CHAT & REAL-TIME MESSAGING
+// ============================================================
+
+enum ConversationType {
+  CUSTOMER_SELLER
+  B2B_RFQ
+  ORDER_SUPPORT
+  ADMIN_SUPPORT
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  PRODUCT_SHARE
+  ORDER_SHARE
+  RFQ_SHARE
+}
+
+model Conversation {
+  id              String                    @id @default(uuid())
+  type            ConversationType
+  productId       String?
+  product         Product?                  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  orderId         String?
+  order           Order?                    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  rfqId           String?
+  rfq             RFQ?                      @relation(fields: [rfqId], references: [id], onDelete: SetNull)
+  createdById     String
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  lastMessageAt   DateTime                  @default(now())
+  
+  // Moderation
+  isSuspended     Boolean                    @default(false)
+  suspendedReason String?
+  isReported      Boolean                    @default(false)
+  reportedReason  String?
+  reportedById    String?
+
+  participants    ConversationParticipant[]
+  messages        Message[]
+
+  @@index([type])
+  @@index([lastMessageAt])
+}
+
+model ConversationParticipant {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  isPinned       Boolean      @default(false)
+  isArchived     Boolean      @default(false)
+
+  @@unique([conversationId, userId])
+  @@index([conversationId])
+  @@index([userId])
+}
+
+model Message {
+  id             String            @id @default(uuid())
+  conversationId String
+  conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User              @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  message        String            @db.Text
+  messageType    MessageType       @default(TEXT)
+  attachmentUrl  String?
+  attachmentName String?
+  attachmentSize Int?
+  isEdited       Boolean           @default(false)
+  isDeleted      Boolean           @default(false)
+  reactions      MessageReaction[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+model MessageReaction {
+  id        String   @id @default(uuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+  @@index([userId])
+}
+
+model ConversationTyping {
+  conversationId String
+  userId         String
+  updatedAt      DateTime @updatedAt
+
+  @@id([conversationId, userId])
+}
+
+// ============================================================
+// PHASE 15 — PRODUCTION HARDENING & SECURITY
+// ============================================================
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   String?  @db.Text
+  newValue   String?  @db.Text
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([entityType])
+  @@index([createdAt])
+}
+
+model SystemLog {
+  id        String   @id @default(uuid())
+  level     LogLevel @default(INFO)
+  message   String   @db.Text
+  context   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([level])
+  @@index([createdAt])
+}
+
+model BackgroundJob {
+  id          String   @id @default(uuid())
+  queue       String   // "email" | "notifications" | "cleanup" | "analytics"
+  payload     String   @db.Text // JSON string payload
+  status      String   @default("PENDING") // "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED"
+  error       String?  @db.Text
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(3)
+  runAt       DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([runAt])
+}
+

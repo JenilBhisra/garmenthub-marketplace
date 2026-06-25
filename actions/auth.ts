@@ -6,6 +6,8 @@ import { signIn, signOut } from "@/auth";
 import { AuthError } from "next-auth";
 import type { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { rateLimit } from "@/lib/rate-limit";
+import { createAuditLog } from "@/actions/audit";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -31,6 +33,11 @@ export async function registerUser(formData: {
   role: "CUSTOMER" | "SELLER" | "B2B_VENDOR";
 }): Promise<RegisterResult> {
   try {
+    const limit = await rateLimit("register");
+    if (!limit.success) {
+      return { success: false, error: "Too many registration attempts. Please try again in 15 minutes." };
+    }
+
     const { name, email, phone, password, role } = formData;
 
     // Validate role — admins cannot self-register
@@ -94,6 +101,8 @@ export async function registerUser(formData: {
       });
     }
 
+    await createAuditLog("REGISTER_USER", "User", user.id, null, { name: user.name, email: user.email, role: user.role });
+
     return { success: true, message: "Account created successfully. Please log in." };
   } catch (error) {
     console.error("Registration error:", error);
@@ -111,14 +120,27 @@ export async function loginUser(formData: {
   callbackUrl?: string;
 }): Promise<LoginResult> {
   try {
+    const limit = await rateLimit("login");
+    if (!limit.success) {
+      return { success: false, error: "Too many login attempts. Please try again in 15 minutes." };
+    }
+
     await signIn("credentials", {
       email: formData.email,
       password: formData.password,
       redirectTo: formData.callbackUrl,
       redirect: false,
     });
+    
+    await createAuditLog("LOGIN_SUCCESS", "User", null, null, { email: formData.email });
     return { success: true };
   } catch (error) {
+    const errorMsg = error instanceof AuthError && error.type === "CredentialsSignin"
+      ? "Invalid email or password."
+      : "Authentication failed. Please try again.";
+
+    await createAuditLog("LOGIN_FAILED", "User", null, { email: formData.email }, { error: errorMsg });
+
     if (error instanceof AuthError) {
       switch (error.type) {
         case "CredentialsSignin":
