@@ -148,7 +148,7 @@ export default function SellerAnalyticsClient({ initialData, initialFilter }: Cl
       {/* Cards Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {[
-          { l: "Revenue", v: formatCurrency(data.cards.revenue), Icon: TrendingUp, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
+          { l: "Revenue", v: formatCurrency(Number(data.cards.revenue)), Icon: TrendingUp, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
           { l: "Total Orders", v: data.cards.orders, Icon: ShoppingBag, c: "text-blue-600 bg-blue-50 border-blue-100" },
           { l: "Products Sold", v: data.cards.productsSold, Icon: Box, c: "text-purple-600 bg-purple-50 border-purple-100" },
           { l: "Pending Orders", v: data.cards.pendingOrders, Icon: Clock, c: "text-amber-600 bg-amber-50 border-amber-100" },
@@ -375,7 +375,7 @@ export default function SellerAnalyticsClient({ initialData, initialFilter }: Cl
                     <tr key={idx}>
                       <td className="py-3 font-semibold text-stone-900">{c.name}</td>
                       <td className="py-3 text-stone-500 font-mono">{c.email}</td>
-                      <td className="py-3 text-right font-bold text-stone-900">{formatCurrency(c.spending)}</td>
+                      <td className="py-3 text-right font-bold text-stone-900">{formatCurrency(Number(c.spending))}</td>
                     </tr>
                   ))
                 )}

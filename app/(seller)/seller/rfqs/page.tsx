@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { getSellerRFQs } from "@/actions/b2b";
 import { SmartImage } from "@/components/site/smart-image";
 import { QuoteForm } from "@/components/b2b/quote-form";
-import { 
-  Building2, MapPin, Layers, FileText, Inbox, 
+import {
+  Building2, MapPin, Layers, FileText, Inbox,
   Clock, Calendar, ShieldAlert, Check, X
 } from "lucide-react";
 
@@ -38,7 +38,6 @@ export default async function SellerRFQsPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           {rfqs.map((rfq: any) => {
             const hasQuotes = rfq.quotes && rfq.quotes.length > 0;
             let statusBadge = "bg-amber-100 text-amber-800 border-amber-200";
@@ -47,7 +46,7 @@ export default async function SellerRFQsPage() {
 
             return (
               <div key={rfq.id} className="bg-card border border-border rounded-xl overflow-hidden shadow-sm hover:border-stone-300 transition-colors">
-                
+
                 {/* Header Information */}
                 <div className="p-5 bg-stone-50 border-b border-border flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex gap-4 items-start">
@@ -125,12 +124,11 @@ export default async function SellerRFQsPage() {
                 <div className="p-5 bg-white space-y-4">
                   <div>
                     <h4 className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">My Quote Submissions</h4>
-                    
+
                     {!hasQuotes ? (
                       <p className="text-xs text-stone-550 italic">No price quotations submitted yet.</p>
                     ) : (
                       <div className="space-y-3">
-                        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                         {rfq.quotes.map((quote: any) => {
                           const isExpired = new Date(quote.validityDate) <= new Date();
 
@@ -179,7 +177,7 @@ export default async function SellerRFQsPage() {
 
                   {/* Render Response Form if the RFQ is still active */}
                   {rfq.status !== "CLOSED" && (
-                    <QuoteForm 
+                    <QuoteForm
                       rfqId={rfq.id}
                       defaultPrice={rfq.product.variants?.[0]?.sellingPrice || rfq.targetPrice}
                       defaultMOQ={rfq.product.variants?.[0]?.moq || rfq.quantity}

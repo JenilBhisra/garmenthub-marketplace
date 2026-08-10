@@ -1282,7 +1282,7 @@ export default function ProductForm({ categories, initialData }: ProductFormProp
                     {bulkPriceTiers.map((tier, idx) => (
                       <div key={idx} className="flex justify-between items-center py-2 text-xs">
                         <span className="text-stone-700 font-medium">Qty: {tier.quantity}+</span>
-                        <span className="text-stone-900 font-bold">₹{tier.price.toLocaleString("en-IN")} / unit</span>
+                        <span className="text-stone-900 font-bold">₹{Number(tier.price).toLocaleString("en-IN")} / unit</span>
                         <button
                           type="button"
                           onClick={() => removePriceTier(idx)}

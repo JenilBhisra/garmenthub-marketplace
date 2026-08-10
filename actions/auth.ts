@@ -2,12 +2,14 @@
 
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { signIn, signOut } from "@/auth";
+import { auth, signIn, signOut } from "@/auth";
 import { AuthError } from "next-auth";
 import type { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { rateLimit } from "@/lib/rate-limit";
 import { createAuditLog } from "@/actions/audit";
+import { getDefaultCommissionRate } from "@/actions/admin";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -73,17 +75,18 @@ export async function registerUser(formData: {
       },
     });
 
-    // If SELLER, create a pending SellerProfile scaffold
+    // If SELLER, create a pending SellerProfile scaffold. Business name and
+    // pickup address are completed afterward at /seller/register.
     if (role === "SELLER") {
-      // TODO: Collect seller profile details in a separate onboarding step.
-      // For now, create a minimal profile so the seller can log in and see pending state.
+      const commissionRate = await getDefaultCommissionRate();
       await prisma.sellerProfile.create({
         data: {
           userId: user.id,
           storeName: `${name}'s Store`,
           storeSlug: `store-${user.id.substring(0, 8)}`,
-          pickupAddress: "", // To be completed during onboarding
+          pickupAddress: "",
           approvalStatus: "PENDING",
+          commissionRate,
         },
       });
     }
@@ -108,6 +111,62 @@ export async function registerUser(formData: {
     console.error("Registration error:", error);
     return { success: false, error: "Something went wrong. Please try again." };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Complete seller profile (business name + pickup address)
+// ---------------------------------------------------------------------------
+// registerUser() creates a minimal SellerProfile scaffold with a blank
+// pickupAddress. This is the (previously missing) step that actually
+// completes it. GST/PAN/Aadhaar/bank details are collected separately via
+// the seller KYC flow (/seller/kyc) — not duplicated here.
+
+export async function completeSellerProfile(formData: {
+  storeName: string;
+  pickupAddress: string;
+}): Promise<RegisterResult> {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "SELLER") {
+    return { success: false, error: "Unauthorized." };
+  }
+
+  const storeName = formData.storeName.trim();
+  const pickupAddress = formData.pickupAddress.trim();
+
+  if (!storeName || !pickupAddress) {
+    return { success: false, error: "Business name and pickup address are required." };
+  }
+
+  const existing = await prisma.sellerProfile.findUnique({ where: { userId: session.user.id } });
+
+  if (existing) {
+    await prisma.sellerProfile.update({
+      where: { id: existing.id },
+      data: { storeName, pickupAddress },
+    });
+  } else {
+    const slugBase = storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-+|-+$)/g, "");
+    let storeSlug = slugBase || `store-${session.user.id.substring(0, 8)}`;
+    let suffix = 0;
+    while (await prisma.sellerProfile.findUnique({ where: { storeSlug } })) {
+      suffix += 1;
+      storeSlug = `${slugBase}-${suffix}`;
+    }
+
+    await prisma.sellerProfile.create({
+      data: {
+        userId: session.user.id,
+        storeName,
+        storeSlug,
+        pickupAddress,
+        approvalStatus: "PENDING",
+      },
+    });
+  }
+
+  await createAuditLog("SELLER_PROFILE_COMPLETED", "SellerProfile", session.user.id, null, { storeName });
+  revalidatePath("/seller");
+  redirect("/seller");
 }
 
 // ---------------------------------------------------------------------------

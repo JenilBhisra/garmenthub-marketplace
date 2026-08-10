@@ -10,6 +10,11 @@ import { moderateQuestion, deleteAnswerAdmin } from "@/actions/qa";
 export default function AdminQAClient({ initialQuestions }: { initialQuestions: any[] }) {
   const [questions, setQuestions] = useState(initialQuestions);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  const paginatedQuestions = questions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const totalPages = Math.ceil(questions.length / pageSize);
 
   const handleToggleHide = async (questionId: string, currentHidden: boolean) => {
     setProcessingId(questionId);
@@ -76,7 +81,7 @@ export default function AdminQAClient({ initialQuestions }: { initialQuestions: 
         </div>
       ) : (
         <div className="grid gap-6">
-          {questions.map((q) => (
+          {paginatedQuestions.map((q) => (
             <div key={q.id} className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -156,6 +161,68 @@ export default function AdminQAClient({ initialQuestions }: { initialQuestions: 
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between border-t border-stone-200 px-4 py-3 bg-white sm:px-6 rounded-xl shadow-sm">
+          <div className="flex flex-1 justify-between sm:hidden">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              className="relative inline-flex items-center rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="relative ml-3 inline-flex items-center rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
+          <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm text-stone-700">
+                Showing <span className="font-medium">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-medium">{Math.min(currentPage * pageSize, questions.length)}</span> of{" "}
+                <span className="font-medium">{questions.length}</span> results
+              </p>
+            </div>
+            <div>
+              <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm bg-white" aria-label="Pagination">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage <= 1}
+                  className="relative inline-flex items-center rounded-l-md px-2 py-2 text-stone-400 ring-1 ring-inset ring-stone-300 hover:bg-stone-50 disabled:opacity-50"
+                >
+                  &larr;
+                </button>
+                {Array.from({ length: totalPages }).map((_, idx) => {
+                  const pNum = idx + 1;
+                  const isCurrent = pNum === currentPage;
+                  return (
+                    <button
+                      key={pNum}
+                      onClick={() => setCurrentPage(pNum)}
+                      aria-current={isCurrent ? "page" : undefined}
+                      className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold focus:z-20 ${isCurrent ? "z-10 bg-stone-900 text-white" : "text-stone-900 ring-1 ring-inset ring-stone-300 hover:bg-stone-50"}`}
+                    >
+                      {pNum}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage >= totalPages}
+                  className="relative inline-flex items-center rounded-r-md px-2 py-2 text-stone-400 ring-1 ring-inset ring-stone-300 hover:bg-stone-50 disabled:opacity-50"
+                >
+                  &rarr;
+                </button>
+              </nav>
+            </div>
+          </div>
         </div>
       )}
     </div>

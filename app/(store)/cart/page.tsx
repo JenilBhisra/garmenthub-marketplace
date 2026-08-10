@@ -21,10 +21,10 @@ export default function CartPage() {
   const getEffectivePrice = (item: CartItemWithRelations) =>
     promotionPrices?.[item.variantId] ?? item.variant.sellingPrice;
 
-  const subtotal = items.reduce((s: number, it: CartItemWithRelations) => s + getEffectivePrice(it) * it.quantity, 0);
-  const mrp = items.reduce((s: number, it: CartItemWithRelations) => s + it.variant.mrp * it.quantity, 0);
-  const variantDiscount = mrp - items.reduce((s, it) => s + it.variant.sellingPrice * it.quantity, 0);
-  const promotionDiscount = items.reduce((s, it) => s + (it.variant.sellingPrice - getEffectivePrice(it)) * it.quantity, 0);
+  const subtotal = items.reduce((s: number, it: CartItemWithRelations) => s + Number(getEffectivePrice(it)) * it.quantity, 0);
+  const mrp = items.reduce((s: number, it: CartItemWithRelations) => s + Number(it.variant.mrp) * it.quantity, 0);
+  const variantDiscount = mrp - items.reduce((s, it) => s + Number(it.variant.sellingPrice) * it.quantity, 0);
+  const promotionDiscount = items.reduce((s, it) => s + (Number(it.variant.sellingPrice) - Number(getEffectivePrice(it))) * it.quantity, 0);
   const couponDiscount = couponInfo?.valid ? couponInfo.totalDiscount : 0;
   const delivery = (subtotal > 999 || items.length === 0) ? 0 : 49;
   const total = subtotal + delivery - couponDiscount;
@@ -75,7 +75,7 @@ export default function CartPage() {
                 const images = prod.images || [];
                 const itemImg = it.variant.images?.[0] || images[0] || "";
                 const effectivePrice = getEffectivePrice(it);
-                const hasPromoDiscount = effectivePrice < it.variant.sellingPrice;
+                const hasPromoDiscount = Number(effectivePrice) < Number(it.variant.sellingPrice);
                 return (
                   <div key={it.id} className="flex gap-4 rounded-md border border-border p-3 bg-card">
                     <div className="h-32 w-24 shrink-0 overflow-hidden rounded bg-muted">
@@ -133,7 +133,7 @@ export default function CartPage() {
                           </div>
                           {hasPromoDiscount && (
                             <div className="text-xs text-muted-foreground line-through">
-                              ₹{(it.variant.sellingPrice * it.quantity).toLocaleString("en-IN")}
+                              ₹{(Number(it.variant.sellingPrice) * it.quantity).toLocaleString("en-IN")}
                             </div>
                           )}
                         </div>

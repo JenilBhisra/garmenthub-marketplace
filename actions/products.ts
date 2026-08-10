@@ -40,13 +40,15 @@ export async function createProduct(formData: FormData) {
   let sellerId: string;
   if (session.user.role === "ADMIN") {
     const profile = await prisma.sellerProfile.findUnique({
-      where: { userId: session.user.id }
+      where: { userId: session.user.id },
+      select: { id: true }
     });
     if (profile) {
       sellerId = profile.id;
     } else {
       const firstProfile = await prisma.sellerProfile.findFirst({
-        where: { approvalStatus: "APPROVED" }
+        where: { approvalStatus: "APPROVED" },
+        select: { id: true }
       });
       if (!firstProfile) {
         return { success: false, error: "No seller profile exists in the system to assign this product to." };
@@ -55,7 +57,8 @@ export async function createProduct(formData: FormData) {
     }
   } else {
     const profile = await prisma.sellerProfile.findUnique({
-      where: { userId: session.user.id }
+      where: { userId: session.user.id },
+      select: { id: true }
     });
     if (!profile) {
       return { success: false, error: "Seller profile not found." };
@@ -303,7 +306,13 @@ export async function updateProduct(id: string, formData: FormData) {
 
   const product = await prisma.product.findUnique({
     where: { id },
-    include: { variants: true }
+    select: {
+      videoUrl: true,
+      isB2BApproved: true,
+      sellerId: true,
+      name: true,
+      status: true
+    }
   });
 
   if (!product) {
@@ -313,7 +322,8 @@ export async function updateProduct(id: string, formData: FormData) {
   // Ownership Check
   if (session.user.role === "SELLER") {
     const profile = await prisma.sellerProfile.findUnique({
-      where: { userId: session.user.id }
+      where: { userId: session.user.id },
+      select: { id: true }
     });
     if (!profile || product.sellerId !== profile.id) {
       return { success: false, error: "Forbidden: You do not own this product." };
@@ -599,7 +609,12 @@ export async function deleteProduct(id: string) {
   }
 
   const product = await prisma.product.findUnique({
-    where: { id }
+    where: { id },
+    select: {
+      sellerId: true,
+      name: true,
+      status: true
+    }
   });
 
   if (!product) {
@@ -609,7 +624,8 @@ export async function deleteProduct(id: string) {
   // Ownership Check
   if (session.user.role === "SELLER") {
     const profile = await prisma.sellerProfile.findUnique({
-      where: { userId: session.user.id }
+      where: { userId: session.user.id },
+      select: { id: true }
     });
     if (!profile || product.sellerId !== profile.id) {
       return { success: false, error: "Forbidden: You do not own this product." };
@@ -789,6 +805,134 @@ export async function moderateB2BProduct(id: string, approve: boolean) {
   } catch (error: unknown) {
     console.error("moderateB2BProduct error:", error);
     const message = error instanceof Error ? error.message : "Failed to moderate B2B status";
+    return { success: false, error: message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Category management (Admin only)
+// ---------------------------------------------------------------------------
+
+async function requireAdminSession() {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "ADMIN") {
+    throw new Error("Unauthorized: Admin access required.");
+  }
+  return session;
+}
+
+function slugify(input: string): string {
+  return input.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-+|-+$)/g, "");
+}
+
+export async function getTrendingCandidatesAdmin() {
+  await requireAdminSession();
+  return prisma.product.findMany({
+    where: { status: "ACTIVE" },
+    select: { id: true, name: true, images: true, isFeatured: true },
+    orderBy: { isFeatured: "desc" },
+    take: 60,
+  });
+}
+
+export async function setProductFeatured(id: string, isFeatured: boolean) {
+  try {
+    await requireAdminSession();
+    await prisma.product.update({ where: { id }, data: { isFeatured } });
+    await createAuditLog("SET_PRODUCT_FEATURED", "Product", id, null, { isFeatured });
+    revalidatePath("/admin/trending");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("setProductFeatured error:", error);
+    const message = error instanceof Error ? error.message : "Failed to update trending status";
+    return { success: false, error: message };
+  }
+}
+
+export async function getCategoriesAdmin() {
+  await requireAdminSession();
+  return prisma.category.findMany({
+    include: { _count: { select: { products: true } } },
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function createCategory(data: { name: string; image?: string }) {
+  try {
+    await requireAdminSession();
+
+    const name = data.name.trim();
+    if (!name) {
+      return { success: false, error: "Category name is required." };
+    }
+
+    const slugBase = slugify(name);
+    let slug = slugBase || `category-${Date.now()}`;
+    let suffix = 0;
+    while (await prisma.category.findUnique({ where: { slug } })) {
+      suffix += 1;
+      slug = `${slugBase}-${suffix}`;
+    }
+
+    await prisma.category.create({
+      data: { name, slug, image: data.image?.trim() || null },
+    });
+
+    await createAuditLog("CREATE_CATEGORY", "Category", slug, null, { name });
+    revalidatePath("/admin/categories");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("createCategory error:", error);
+    const message = error instanceof Error ? error.message : "Failed to create category";
+    return { success: false, error: message };
+  }
+}
+
+export async function updateCategory(id: string, data: { name: string; image?: string }) {
+  try {
+    await requireAdminSession();
+
+    const name = data.name.trim();
+    if (!name) {
+      return { success: false, error: "Category name is required." };
+    }
+
+    await prisma.category.update({
+      where: { id },
+      data: { name, image: data.image?.trim() || null },
+    });
+
+    await createAuditLog("UPDATE_CATEGORY", "Category", id, null, { name });
+    revalidatePath("/admin/categories");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("updateCategory error:", error);
+    const message = error instanceof Error ? error.message : "Failed to update category";
+    return { success: false, error: message };
+  }
+}
+
+export async function deleteCategory(id: string) {
+  try {
+    await requireAdminSession();
+
+    const productCount = await prisma.product.count({ where: { categoryId: id } });
+    if (productCount > 0) {
+      return { success: false, error: `Cannot delete: ${productCount} product(s) still use this category.` };
+    }
+
+    await prisma.category.delete({ where: { id } });
+
+    await createAuditLog("DELETE_CATEGORY", "Category", id, null, null);
+    revalidatePath("/admin/categories");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("deleteCategory error:", error);
+    const message = error instanceof Error ? error.message : "Failed to delete category";
     return { success: false, error: message };
   }
 }

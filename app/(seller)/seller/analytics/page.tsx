@@ -1,6 +1,6 @@
 import { ensureKycApproved } from "@/actions/kyc";
 import { getSellerAnalytics, getSellerAlerts } from "@/actions/analytics";
-import SellerAnalyticsClient from "./analytics-client";
+import SellerAnalyticsClient from "./lazy-analytics-client";
 import { AlertCircle, AlertTriangle, Info } from "lucide-react";
 
 export const metadata = {

@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { getAdminAnalytics, getAdminAlerts } from "@/actions/analytics";
-import AdminAnalyticsClient from "./analytics-client";
+import AdminAnalyticsClient from "./lazy-analytics-client";
 import { AlertCircle, AlertTriangle, Info } from "lucide-react";
 import { Role } from "@prisma/client";
 

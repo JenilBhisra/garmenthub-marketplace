@@ -226,11 +226,11 @@ export default function CheckoutPage() {
                                 {it.variant.color && `Color ${it.variant.color}`}
                               </div>
                               <div className="text-xs text-foreground mt-1">
-                                Qty: {it.quantity} × ₹{it.variant.sellingPrice.toLocaleString("en-IN")}
+                                Qty: {it.quantity} × ₹{Number(it.variant.sellingPrice).toLocaleString("en-IN")}
                               </div>
                             </div>
                             <div className="text-right font-medium text-foreground shrink-0">
-                              ₹{(it.variant.sellingPrice * it.quantity).toLocaleString("en-IN")}
+                              ₹{(Number(it.variant.sellingPrice) * it.quantity).toLocaleString("en-IN")}
                               {isStockError && (
                                 <div className="text-[10px] text-destructive mt-1 font-semibold">
                                   Insufficient stock ({it.variant.stock} left)

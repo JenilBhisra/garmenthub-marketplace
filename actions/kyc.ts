@@ -145,7 +145,11 @@ export async function submitSellerKYC(formData: FormData) {
   }
 
   const sellerProfile = await prisma.sellerProfile.findUnique({
-    where: { userId: session.user.id }
+    where: { userId: session.user.id },
+    select: {
+      id: true,
+      storeName: true,
+    }
   });
 
   if (!sellerProfile) {
@@ -700,7 +704,14 @@ export async function ensureKycApproved() {
   }
   const sellerProfile = await prisma.sellerProfile.findUnique({
     where: { userId: session.user.id },
-    include: { kyc: true }
+    select: {
+      approvalStatus: true,
+      kyc: {
+        select: {
+          status: true,
+        },
+      },
+    },
   });
   if (!sellerProfile || sellerProfile.approvalStatus !== "APPROVED") {
     redirect("/seller/register");

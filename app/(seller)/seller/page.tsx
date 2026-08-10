@@ -1,136 +1,196 @@
-import { SmartImage } from "@/components/site/smart-image";
-import Link from "next/link";
-import { TrendingUp, ShoppingBag, Package, Eye, Percent, AlertCircle, Clock, XCircle } from "lucide-react";
-import { PRODUCTS } from "@/lib/mock-data";
-import { auth } from "@/auth";
+import React from "react";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
+import { redirect } from "next/navigation";
+import { ensureSellerWallet } from "@/actions/wallets";
+import SellerClient from "./seller-client";
 
-export default SellerDashboard;
-
-async function SellerDashboard() {
+export default async function SellerDashboard() {
   const session = await auth();
-  if (!session?.user) return null;
+  if (!session?.user || session.user.role !== "SELLER") {
+    redirect("/login");
+  }
 
+  // Resolve Seller Profile
   const profile = await prisma.sellerProfile.findUnique({
     where: { userId: session.user.id },
-    include: { kyc: true }
+    include: { kyc: true, wallet: true },
   });
 
-  const kycStatus = profile?.kyc?.status || "NOT_SUBMITTED";
-  const rejectionReason = profile?.kyc?.rejectionReason;
+  if (!profile) {
+    redirect("/login");
+  }
 
-  const stats = [
-    { label: "Revenue (30d)", value: "₹4,82,310", delta: "+12%", Icon: TrendingUp },
-    { label: "Orders", value: "184", delta: "+8%", Icon: ShoppingBag },
-    { label: "Products", value: "62", delta: "+3", Icon: Package },
-    { label: "Store visits", value: "12,402", delta: "+22%", Icon: Eye },
-    { label: "Conversion", value: "3.2%", delta: "+0.4", Icon: Percent },
-  ];
-  const recent = PRODUCTS.slice(0, 5);
+  const kycStatus = profile.kyc?.status || "NOT_SUBMITTED";
+  const rejectionReason = profile.kyc?.rejectionReason || null;
+  const wallet = profile.wallet || (await ensureSellerWallet(profile.id));
+
+  // Define date thresholds
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  // Parallel database metrics aggregation for the seller
+  const [
+    todayOrdersCount,
+    pendingOrdersCount,
+    deliveredOrdersCount,
+    returnRequestsCount,
+    totalCompletedOrders,
+    totalReturnedRequests,
+    revenueAgg,
+    lowStockVariants,
+    outOfStockVariants,
+    recentOrders,
+    ordersToShip,
+    userPreference,
+  ] = await Promise.all([
+    // Counts
+    prisma.order.count({ where: { sellerId: profile.id, createdAt: { gte: todayStart } } }),
+    prisma.order.count({ where: { sellerId: profile.id, status: "PENDING" } }),
+    prisma.order.count({ where: { sellerId: profile.id, status: "DELIVERED" } }),
+    prisma.returnRequest.count({ where: { sellerId: profile.id, status: "REQUESTED" } }),
+    
+    // Completed metrics for refund rates
+    prisma.order.count({
+      where: { sellerId: profile.id, status: { in: ["DELIVERED", "RETURNED", "REFUNDED"] } },
+    }),
+    prisma.returnRequest.count({
+      where: { sellerId: profile.id, status: "REFUNDED" },
+    }),
+
+    // Revenue summation
+    prisma.order.aggregate({
+      where: { sellerId: profile.id, status: "DELIVERED" },
+      _sum: { subtotal: true },
+    }),
+
+    // Inventory status checks
+    prisma.productVariant.findMany({
+      where: { product: { sellerId: profile.id }, stock: { gt: 0, lte: 5 } },
+      include: { product: true },
+      orderBy: { stock: "asc" },
+      take: 10,
+    }),
+    prisma.productVariant.findMany({
+      where: { product: { sellerId: profile.id }, stock: 0 },
+      include: { product: true },
+      take: 10,
+    }),
+
+    // Lists
+    prisma.order.findMany({
+      where: { sellerId: profile.id },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      include: { user: { select: { name: true } } },
+    }),
+    prisma.order.findMany({
+      where: { sellerId: profile.id, status: "PROCESSING" },
+      include: { user: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 15,
+    }),
+    prisma.userPreference.findUnique({
+      where: { userId: session.user.id },
+    }),
+  ]);
+
+  const totalRevenue = Number(revenueAgg._sum.subtotal || 0);
+  const refundPercentage = totalCompletedOrders > 0 ? (totalReturnedRequests / totalCompletedOrders) * 100 : 0;
+
+  // Fetch 7-day merchant sales trend in parallel
+  const past7Days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    return d;
+  });
+
+  const revenueTrend = await Promise.all(
+    past7Days.map(async (date) => {
+      const start = new Date(date);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(date);
+      end.setHours(23, 59, 59, 999);
+      const agg = await prisma.order.aggregate({
+        where: {
+          sellerId: profile.id,
+          createdAt: { gte: start, lte: end },
+          status: { not: "CANCELLED" },
+        },
+        _sum: { subtotal: true },
+      });
+      return {
+        label: date.toLocaleDateString("en-IN", { weekday: "short" }),
+        value: Number(agg._sum.subtotal || 0),
+      };
+    })
+  );
+
+  // Fetch seller's top products sales
+  const topProductsRaw = await prisma.product.findMany({
+    where: { sellerId: profile.id, status: "ACTIVE" },
+    include: { analytics: true },
+    orderBy: { analytics: { purchases: "desc" } },
+    take: 5,
+  });
+
+  const topProducts = topProductsRaw.map((p) => ({
+    label: p.name,
+    value: p.analytics?.purchases || 0,
+  }));
+
+  const defaults = {
+    cardOrder: [
+      "withdrawable", "pending_bal", "negative_bal", "revenue",
+      "orders_today", "orders_pending", "orders_delivered", "returns", "refund_rate"
+    ],
+    hiddenCards: [],
+    collapsedWidgets: [],
+    savedViews: [],
+  };
+
+  const preferences = userPreference
+    ? { ...defaults, ...(userPreference.settings as any) }
+    : defaults;
+
+  const statsProps = {
+    todayOrdersCount,
+    pendingOrdersCount,
+    deliveredOrdersCount,
+    returnRequestsCount,
+    totalRevenue,
+    refundPercentage,
+  };
+
+  // Safe mapping of wallets for component props
+  const walletProps = {
+    withdrawableBalance: Number(wallet.withdrawableBalance),
+    pendingBalance: Number(wallet.pendingBalance),
+    negativeBalance: Number(wallet.negativeBalance),
+  };
+
+  // Fetch inactive products
+  const inactiveProducts = await prisma.product.findMany({
+    where: { sellerId: profile.id, status: "DRAFT" },
+    take: 5,
+  });
 
   return (
-    <div className="space-y-8">
-      {kycStatus !== "APPROVED" && (
-        <div className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
-          kycStatus === "NOT_SUBMITTED"
-            ? "border-amber-200 bg-amber-50/50 text-amber-800"
-            : kycStatus === "PENDING_REVIEW"
-            ? "border-sky-200 bg-sky-50/50 text-sky-800"
-            : "border-red-200 bg-red-50/50 text-red-800"
-        }`}>
-          <div className="flex gap-3">
-            {kycStatus === "NOT_SUBMITTED" ? (
-              <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-            ) : kycStatus === "PENDING_REVIEW" ? (
-              <Clock className="h-5 w-5 shrink-0 mt-0.5" />
-            ) : (
-              <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
-            )}
-            <div>
-              <h3 className="font-semibold text-sm">
-                {kycStatus === "NOT_SUBMITTED" && "KYC Verification Required"}
-                {kycStatus === "PENDING_REVIEW" && "KYC Status: Pending Review"}
-                {kycStatus === "REJECTED" && "KYC Verification Rejected"}
-              </h3>
-              <p className="text-xs mt-1">
-                {kycStatus === "NOT_SUBMITTED" && "Please submit your Business KYC documents to enable product creation and operations."}
-                {kycStatus === "PENDING_REVIEW" && "Your business details are under review. Verification typically takes 24-48 business hours."}
-                {kycStatus === "REJECTED" && `Your submission was rejected. Reason: ${rejectionReason || "Please verify your document details."}`}
-              </p>
-            </div>
-          </div>
-          <div>
-            <Link
-              href="/seller/kyc"
-              className={`inline-flex items-center text-xs font-semibold px-4 py-2 rounded-lg border transition-colors shrink-0 ${
-                kycStatus === "NOT_SUBMITTED"
-                  ? "bg-amber-800 text-white border-amber-800 hover:bg-amber-900"
-                  : kycStatus === "PENDING_REVIEW"
-                  ? "bg-sky-800 text-white border-sky-800 hover:bg-sky-900"
-                  : "bg-red-800 text-white border-red-800 hover:bg-red-900"
-              }`}
-            >
-              {kycStatus === "NOT_SUBMITTED" && "Start Verification"}
-              {kycStatus === "PENDING_REVIEW" && "View Details"}
-              {kycStatus === "REJECTED" && "Resubmit Documents"}
-            </Link>
-          </div>
-        </div>
-      )}
-
-      <div>
-        <h1 className="font-display text-3xl">Welcome back, {session.user.name || "Seller"}</h1>
-        <p className="text-sm text-muted-foreground">Here&apos;s how your store performed this week.</p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-md border border-border bg-card p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{s.label}</span><s.Icon className="h-4 w-4" />
-            </div>
-            <div className="mt-2 font-display text-2xl">{s.value}</div>
-            <div className="mt-0.5 text-xs text-success">{s.delta}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <section className="rounded-md border border-border bg-card lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-border p-4">
-            <h2 className="font-medium">Recent orders</h2>
-            <Link href="/seller/orders" className="text-sm text-muted-foreground">View all</Link>
-          </div>
-          <table className="w-full text-sm">
-            <thead className="text-xs uppercase tracking-wider text-muted-foreground">
-              <tr><th className="px-4 py-2 text-left">Order</th><th className="text-left">Product</th><th className="text-left">Price</th><th className="text-left">Status</th></tr>
-            </thead>
-            <tbody>
-              {recent.map((p, i) => (
-                <tr key={p.id} className="border-t border-border">
-                  <td className="px-4 py-3">#GH88{20 + i}</td>
-                  <td className="py-3"><div className="flex items-center gap-2"><SmartImage src={p.image} className="h-8 w-8 rounded object-cover" alt="" />{p.name}</div></td>
-                  <td className="py-3">₹{p.price}</td>
-                  <td className="py-3"><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{["Processing","Shipped","Delivered","Processing","Shipped"][i]}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section className="rounded-md border border-border bg-card">
-          <div className="border-b border-border p-4 font-medium">Low stock</div>
-          <ul className="divide-y divide-border text-sm">
-            {PRODUCTS.slice(5, 10).map((p) => (
-              <li key={p.id} className="flex items-center gap-3 p-3">
-                <SmartImage src={p.image} className="h-10 w-10 rounded object-cover" alt="" />
-                <div className="flex-1 truncate">{p.name}</div>
-                <span className="text-xs text-destructive">3 left</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </div>
+    <SellerClient
+      profile={{ id: profile.id, storeName: profile.storeName, storeSlug: profile.storeSlug }}
+      kycStatus={kycStatus}
+      rejectionReason={rejectionReason}
+      wallet={walletProps}
+      stats={statsProps}
+      lowStockVariants={lowStockVariants}
+      outOfStockVariants={outOfStockVariants}
+      inactiveProducts={inactiveProducts}
+      highReturnProducts={[]}
+      recentOrders={recentOrders}
+      ordersToShip={ordersToShip}
+      initialPreferences={preferences}
+      revenueTrend={revenueTrend}
+      topProducts={topProducts}
+    />
   );
 }

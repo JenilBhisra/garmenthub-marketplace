@@ -44,10 +44,10 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
         <div className="line-clamp-1 text-sm">{product.name}</div>
         <div className="flex items-baseline gap-2 text-sm">
-          <span className="font-medium">₹{product.price.toLocaleString("en-IN")}</span>
+          <span className="font-medium">₹{Number(product.price).toLocaleString("en-IN")}</span>
           {discount > 0 && (
             <>
-              <span className="text-xs text-muted-foreground line-through">₹{product.mrp.toLocaleString("en-IN")}</span>
+              <span className="text-xs text-muted-foreground line-through">₹{Number(product.mrp).toLocaleString("en-IN")}</span>
               <span className="text-xs font-medium text-discount">{discount}% off</span>
             </>
           )}

@@ -155,11 +155,37 @@ async function main() {
     update: {},
     create: {
       sellerId: sellerProfile.id,
-      availableBalance: 100000,
+      availableBalance: 5000,
       pendingBalance: 5000,
-      totalEarned: 105000,
+      totalEarned: 5000,
     },
   });
+
+  const existingSeedLedger = await prisma.ledgerEntry.findFirst({
+    where: { reference: `seed_earning_${sellerProfile.id}_CUSTOMER_PAYMENTS` }
+  });
+  if (!existingSeedLedger) {
+    await prisma.ledgerEntry.createMany({
+      data: [
+        {
+          transactionId: `seed_tx_${sellerProfile.id}`,
+          accountName: "CUSTOMER_PAYMENTS",
+          debit: 5000,
+          credit: 0,
+          reference: `seed_earning_${sellerProfile.id}_CUSTOMER_PAYMENTS`,
+          description: "Seeded initial customer payments",
+        },
+        {
+          transactionId: `seed_tx_${sellerProfile.id}`,
+          accountName: `SELLER_PENDING:${sellerProfile.id}`,
+          debit: 0,
+          credit: 5000,
+          reference: `seed_earning_${sellerProfile.id}_SELLER_PENDING`,
+          description: "Seeded initial pending balance",
+        }
+      ]
+    });
+  }
 
   // B2B_VENDOR Test User & Profile
   const b2bUser = await prisma.user.upsert({
@@ -247,11 +273,37 @@ async function main() {
       update: {},
       create: {
         sellerId: profile.id,
-        availableBalance: 482310,
+        availableBalance: 12400,
         pendingBalance: 12400,
-        totalEarned: 580000,
+        totalEarned: 12400,
       },
     });
+
+    const existingLoopLedger = await prisma.ledgerEntry.findFirst({
+      where: { reference: `seed_earning_${profile.id}_CUSTOMER_PAYMENTS` }
+    });
+    if (!existingLoopLedger) {
+      await prisma.ledgerEntry.createMany({
+        data: [
+          {
+            transactionId: `seed_tx_${profile.id}`,
+            accountName: "CUSTOMER_PAYMENTS",
+            debit: 12400,
+            credit: 0,
+            reference: `seed_earning_${profile.id}_CUSTOMER_PAYMENTS`,
+            description: `Seeded initial customer payments for ${store.name}`,
+          },
+          {
+            transactionId: `seed_tx_${profile.id}`,
+            accountName: `SELLER_PENDING:${profile.id}`,
+            debit: 0,
+            credit: 12400,
+            reference: `seed_earning_${profile.id}_SELLER_PENDING`,
+            description: `Seeded initial pending balance for ${store.name}`,
+          }
+        ]
+      });
+    }
 
     dbSellers[store.name] = profile;
   }

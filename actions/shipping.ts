@@ -6,6 +6,7 @@ import { OrderStatus, ShipmentStatus, NotificationType, PaymentStatus, ShippingS
 import { revalidatePath } from "next/cache";
 import { sendInAppNotification } from "@/actions/notifications";
 import { sendNotificationEmail } from "@/lib/email";
+import { handleOrderDeliveredWallet } from "@/actions/wallets";
 
 async function getSessionUser() {
   const session = await auth();
@@ -224,6 +225,9 @@ export async function markOrderDelivered(orderId: string) {
       },
     });
 
+    // Automate wallet balance processing
+    await handleOrderDeliveredWallet(orderId);
+
     // Update shipment details
     await prisma.shipment.upsert({
       where: { orderId: order.id },
@@ -373,6 +377,10 @@ export async function updateShipmentAdmin(
         where: { id: orderId },
         data: orderUpdateData,
       });
+
+      if (orderUpdateData.status === OrderStatus.DELIVERED) {
+        await handleOrderDeliveredWallet(orderId);
+      }
     }
 
     if (data.shippingStatus) {

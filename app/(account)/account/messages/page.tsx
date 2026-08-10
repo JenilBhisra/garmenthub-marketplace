@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import ChatDashboard from "@/components/chat/chat-dashboard";
+import ChatDashboard from "@/components/chat/lazy-chat-dashboard";
 
 export default function CustomerMessagesPage() {
   return (

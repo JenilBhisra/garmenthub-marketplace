@@ -4,6 +4,8 @@ import { requireAuth } from "@/lib/auth-helpers";
 import Link from "next/link";
 import { ShoppingBag, ArrowRight } from "lucide-react";
 import type { Order, OrderItem, SellerProfile, Shipment, PaymentTransaction, Review, ProductVariant } from "@prisma/client";
+import ReturnDialog from "./return-dialog";
+import { prisma } from "@/lib/prisma";
 
 export const metadata = {
   title: "My Orders — GarmentHub",
@@ -39,6 +41,13 @@ export default async function Page() {
 
   const orders = res.success && res.orders ? (res.orders as unknown as OrderWithRelations[]) : [];
 
+  const activeRules = await prisma.returnReasonRule.findMany({
+    where: { isActive: true },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+  const reasonsList = activeRules.map((r) => r.name);
+
   return (
     <div className="space-y-6">
       <div>
@@ -69,7 +78,7 @@ export default async function Page() {
               </div>
               <div className="text-right">
                 <span className="font-medium text-foreground">Total: </span>
-                <span className="text-sm font-semibold text-foreground">₹{o.totalAmount.toLocaleString("en-IN")}</span>
+                <span className="text-sm font-semibold text-foreground">₹{Number(o.totalAmount).toLocaleString("en-IN")}</span>
               </div>
             </div>
 
@@ -121,8 +130,8 @@ export default async function Page() {
                       )}
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-medium text-foreground">₹{(it.price * it.quantity).toLocaleString("en-IN")}</div>
-                      <div className="text-xs text-muted-foreground mt-1">₹{it.price.toLocaleString("en-IN")} each</div>
+                      <div className="font-medium text-foreground">₹{(Number(it.price) * it.quantity).toLocaleString("en-IN")}</div>
+                      <div className="text-xs text-muted-foreground mt-1">₹{Number(it.price).toLocaleString("en-IN")} each</div>
                     </div>
                   </div>
                 );
@@ -232,6 +241,15 @@ export default async function Page() {
                 </span>
               </div>
               <div className="flex items-center gap-3">
+                {(o.status === "DELIVERED" || o.status === "RETURN_REQUESTED" || o.status === "RETURNED" || o.status === "REFUNDED") && (
+                  <ReturnDialog
+                    orderId={o.id}
+                    orderNumber={o.orderNumber}
+                    deliveryDate={o.shipment?.deliveredAt || o.updatedAt}
+                    alreadyRequested={o.status === "RETURN_REQUESTED" || o.status === "RETURNED" || o.status === "REFUNDED"}
+                    reasons={reasonsList}
+                  />
+                )}
                 <Link
                   href={`/account/messages?orderId=${o.id}&sellerId=${o.sellerId}`}
                   className="inline-flex items-center justify-center rounded border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition cursor-pointer"

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Stray compiled-JS artifact directory, not part of source.
+    "dist/**",
   ]),
 ]);
 

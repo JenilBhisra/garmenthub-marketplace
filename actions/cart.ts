@@ -69,7 +69,7 @@ export async function getCart() {
         productId: item.variant.productId,
         sellerId: item.variant.product.sellerId,
         categoryId: item.variant.product.categoryId,
-        sellingPrice: item.variant.sellingPrice,
+        sellingPrice: Number(item.variant.sellingPrice),
         quantity: item.quantity,
       };
       cartItemsForEngine.push(engineItem);
@@ -109,9 +109,9 @@ export async function getCart() {
             id: coupon.id,
             code: coupon.code,
             discountType: coupon.discountType,
-            discountValue: coupon.discountValue,
-            minimumOrderAmount: coupon.minimumOrderAmount,
-            maximumDiscount: coupon.maximumDiscount,
+            discountValue: Number(coupon.discountValue),
+            minimumOrderAmount: Number(coupon.minimumOrderAmount),
+            maximumDiscount: coupon.maximumDiscount ? Number(coupon.maximumDiscount) : null,
             sellerId: coupon.sellerId,
             categoryId: coupon.categoryId,
             productId: coupon.productId,

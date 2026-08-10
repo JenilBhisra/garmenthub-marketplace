@@ -59,6 +59,11 @@ export default function AdminOrdersClient({ initialOrders }: { initialOrders: Or
   const [orders, setOrders] = useState<OrderWithRelations[]>(initialOrders);
   const [, startTransition] = useTransition();
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  const paginatedOrders = orders.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const totalPages = Math.ceil(orders.length / pageSize);
 
   // Shipment override modal state
   const [selectedOrder, setSelectedOrder] = useState<OrderWithRelations | null>(null);
@@ -192,7 +197,7 @@ export default function AdminOrdersClient({ initialOrders }: { initialOrders: Or
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {orders.map((o) => (
+            {paginatedOrders.map((o) => (
               <tr key={o.id} className="hover:bg-muted/20 transition-colors">
                 <td className="px-4 py-3 font-mono font-medium text-xs">
                   #{o.orderNumber}
@@ -236,7 +241,7 @@ export default function AdminOrdersClient({ initialOrders }: { initialOrders: Or
                   </div>
                 </td>
                 <td className="px-4 py-3 font-medium">
-                  ₹{o.totalAmount.toLocaleString("en-IN")}
+                  ₹{Number(o.totalAmount).toLocaleString("en-IN")}
                 </td>
 
                 <td className="px-4 py-3 text-xs">
@@ -323,6 +328,68 @@ export default function AdminOrdersClient({ initialOrders }: { initialOrders: Or
           </tbody>
         </table>
       </div>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between border-t border-border px-4 py-3 bg-card sm:px-6 rounded-lg mt-4 shadow-sm">
+          <div className="flex flex-1 justify-between sm:hidden">
+            <button
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1}
+              className="relative inline-flex items-center rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-stone-750 hover:bg-stone-50 disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="relative ml-3 inline-flex items-center rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-stone-755 hover:bg-stone-50 disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
+          <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm text-stone-700">
+                Showing <span className="font-medium">{(currentPage - 1) * pageSize + 1}</span> to <span className="font-medium">{Math.min(currentPage * pageSize, orders.length)}</span> of{" "}
+                <span className="font-medium">{orders.length}</span> results
+              </p>
+            </div>
+            <div>
+              <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm bg-white" aria-label="Pagination">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage <= 1}
+                  className="relative inline-flex items-center rounded-l-md px-2 py-2 text-stone-400 ring-1 ring-inset ring-border hover:bg-stone-50 disabled:opacity-50"
+                >
+                  &larr;
+                </button>
+                {Array.from({ length: totalPages }).map((_, idx) => {
+                  const pNum = idx + 1;
+                  const isCurrent = pNum === currentPage;
+                  return (
+                    <button
+                      key={pNum}
+                      onClick={() => setCurrentPage(pNum)}
+                      aria-current={isCurrent ? "page" : undefined}
+                      className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold focus:z-20 ${isCurrent ? "z-10 bg-stone-900 text-white" : "text-stone-950 ring-1 ring-inset ring-border hover:bg-stone-50"}`}
+                    >
+                      {pNum}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage >= totalPages}
+                  className="relative inline-flex items-center rounded-r-md px-2 py-2 text-stone-400 ring-1 ring-inset ring-border hover:bg-stone-50 disabled:opacity-50"
+                >
+                  &rarr;
+                </button>
+              </nav>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isModalOpen && selectedOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

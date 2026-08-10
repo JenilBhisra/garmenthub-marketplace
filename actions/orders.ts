@@ -7,6 +7,9 @@ import { NotificationType } from "@prisma/client";
 import type { OrderStatus, PaymentStatus } from "@prisma/client";
 import { sendInAppNotification } from "@/actions/notifications";
 import { sendNotificationEmail } from "@/lib/email";
+import { Prisma } from "@prisma/client";
+
+const Decimal = Prisma.Decimal;
 
 /**
  * Get current user's session.
@@ -82,7 +85,7 @@ export async function createOrders(shippingAddress: string, paymentMethod: strin
       productId: item.variant.productId,
       sellerId: item.variant.product.sellerId,
       categoryId: item.variant.product.categoryId,
-      sellingPrice: item.variant.sellingPrice,
+      sellingPrice: new Decimal(item.variant.sellingPrice.toString()).toNumber(),
       quantity: item.quantity,
     }));
 
@@ -116,10 +119,17 @@ export async function createOrders(shippingAddress: string, paymentMethod: strin
       }
 
       // Build per-seller subtotals with promotion prices applied
-      const perSellerSubtotals = Object.entries(itemsBySeller).map(([sellerId, items]) => ({
-        sellerId,
-        subtotal: items.reduce((s, item) => s + (effectivePrices[item.variantId] ?? item.variant.sellingPrice) * item.quantity, 0),
-      }));
+      const perSellerSubtotals = Object.entries(itemsBySeller).map(([sellerId, items]) => {
+        let sub = new Decimal(0);
+        for (const item of items) {
+          const price = new Decimal((effectivePrices[item.variantId] ?? item.variant.sellingPrice).toString());
+          sub = sub.plus(price.times(new Decimal(item.quantity)));
+        }
+        return {
+          sellerId,
+          subtotal: sub.toNumber(),
+        };
+      });
 
       const userUsageCount = await prisma.couponUsage.count({
         where: { couponId: couponRecord.id, userId: user.id },
@@ -130,9 +140,9 @@ export async function createOrders(shippingAddress: string, paymentMethod: strin
           id: couponRecord.id,
           code: couponRecord.code,
           discountType: couponRecord.discountType,
-          discountValue: couponRecord.discountValue,
-          minimumOrderAmount: couponRecord.minimumOrderAmount,
-          maximumDiscount: couponRecord.maximumDiscount,
+          discountValue: new Decimal(couponRecord.discountValue.toString()).toNumber(),
+          minimumOrderAmount: new Decimal(couponRecord.minimumOrderAmount.toString()).toNumber(),
+          maximumDiscount: couponRecord.maximumDiscount ? new Decimal(couponRecord.maximumDiscount.toString()).toNumber() : null,
           sellerId: couponRecord.sellerId,
           categoryId: couponRecord.categoryId,
           productId: couponRecord.productId,
@@ -187,17 +197,18 @@ export async function createOrders(shippingAddress: string, paymentMethod: strin
         }
 
         // Use promotion-adjusted prices for subtotal calculation
-        const subtotal = sellerItems.reduce(
-          (sum, item) => sum + item.quantity * (effectivePrices[item.variantId] ?? item.variant.sellingPrice),
-          0
-        );
+        let subtotal = new Decimal(0);
+        for (const item of sellerItems) {
+          const price = new Decimal((effectivePrices[item.variantId] ?? item.variant.sellingPrice).toString());
+          subtotal = subtotal.plus(price.times(new Decimal(item.quantity)));
+        }
 
         // Fees logic
-        const platformFee = 15;
-        const shippingFee = subtotal > 999 ? 0 : 49;
-        const commissionAmount = subtotal * sellerProfile.commissionRate;
-        const discountAmount = couponDiscountPerSeller[sellerId] ?? 0;
-        const totalAmount = Math.max(0, subtotal + platformFee + shippingFee - discountAmount);
+        const platformFee = new Decimal(15);
+        const shippingFee = subtotal.greaterThan(999) ? new Decimal(0) : new Decimal(49);
+        const commissionAmount = subtotal.times(new Decimal(sellerProfile.commissionRate));
+        const discountAmount = new Decimal(couponDiscountPerSeller[sellerId] ?? 0);
+        const totalAmount = Decimal.max(0, subtotal.plus(platformFee).plus(shippingFee).minus(discountAmount));
         const orderNumber = `GH-ORD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
         // COD orders immediately become CONFIRMED
@@ -215,7 +226,7 @@ export async function createOrders(shippingAddress: string, paymentMethod: strin
             commissionAmount,
             discountAmount,
             totalAmount,
-            couponId: couponRecord && discountAmount > 0 ? couponRecord.id : null,
+            couponId: couponRecord && discountAmount.greaterThan(0) ? couponRecord.id : null,
             status: initialOrderStatus,
             paymentStatus: "PENDING",
             paymentMethod,
@@ -314,7 +325,7 @@ export async function createOrders(shippingAddress: string, paymentMethod: strin
         });
 
         // Record CouponUsage — only after successful order creation
-        if (couponRecord && discountAmount > 0) {
+        if (couponRecord && discountAmount.greaterThan(0)) {
           await tx.couponUsage.create({
             data: {
               couponId: couponRecord.id,
@@ -440,7 +451,7 @@ export async function getCustomerOrders() {
 /**
  * Seller fetches orders containing their products.
  */
-export async function getSellerOrders() {
+export async function getSellerOrders(searchQuery?: string) {
   const user = await getSessionUser();
   if (!user || user.role !== "SELLER") {
     return { success: false, error: "Unauthorized access" };
@@ -455,8 +466,20 @@ export async function getSellerOrders() {
       return { success: false, error: "Seller profile not found" };
     }
 
+    const where: Prisma.OrderWhereInput = {
+      sellerId: sellerProfile.id,
+    };
+
+    if (searchQuery) {
+      where.OR = [
+        { orderNumber: { contains: searchQuery, mode: "insensitive" } },
+        { user: { name: { contains: searchQuery, mode: "insensitive" } } },
+        { user: { email: { contains: searchQuery, mode: "insensitive" } } },
+      ];
+    }
+
     const orders = await prisma.order.findMany({
-      where: { sellerId: sellerProfile.id },
+      where,
       include: {
         items: true,
         user: true,
@@ -476,14 +499,24 @@ export async function getSellerOrders() {
 /**
  * Admin fetches all orders in the system.
  */
-export async function getAllOrders() {
+export async function getAllOrders(searchQuery?: string) {
   const user = await getSessionUser();
   if (!user || user.role !== "ADMIN") {
     return { success: false, error: "Unauthorized access" };
   }
 
   try {
+    const where: Prisma.OrderWhereInput = {};
+    if (searchQuery) {
+      where.OR = [
+        { orderNumber: { contains: searchQuery, mode: "insensitive" } },
+        { user: { name: { contains: searchQuery, mode: "insensitive" } } },
+        { user: { email: { contains: searchQuery, mode: "insensitive" } } },
+      ];
+    }
+
     const orders = await prisma.order.findMany({
+      where,
       include: {
         items: true,
         user: true,
@@ -501,9 +534,6 @@ export async function getAllOrders() {
   }
 }
 
-/**
- * Update the order status and payment status (admin and seller authorized).
- */
 export async function updateOrderStatus(
   orderId: string,
   status: OrderStatus,
@@ -515,42 +545,68 @@ export async function updateOrderStatus(
   }
 
   try {
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: { seller: true },
-    });
-
-    if (!order) {
-      return { success: false, error: "Order not found" };
-    }
-
-    // Role-based auth check
-    if (user.role === "SELLER") {
-      const sellerProfile = await prisma.sellerProfile.findUnique({
-        where: { userId: user.id },
+    const result = await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { seller: true, items: true },
       });
-      if (!sellerProfile || order.sellerId !== sellerProfile.id) {
-        return { success: false, error: "Forbidden: You do not own this order." };
+
+      if (!order) {
+        throw new Error("Order not found");
       }
-    }
 
-    const updatedData: { status: OrderStatus; paymentStatus?: PaymentStatus } = { status };
-    if (paymentStatus) {
-      updatedData.paymentStatus = paymentStatus;
-    }
+      // Role-based auth check
+      if (user.role === "SELLER") {
+        const sellerProfile = await tx.sellerProfile.findUnique({
+          where: { userId: user.id },
+        });
+        if (!sellerProfile || order.sellerId !== sellerProfile.id) {
+          throw new Error("Forbidden: You do not own this order.");
+        }
+      }
 
-    await prisma.order.update({
-      where: { id: orderId },
-      data: updatedData,
+      const oldStatus = order.status;
+
+      const updatedData: { status: OrderStatus; paymentStatus?: PaymentStatus } = { status };
+      if (paymentStatus) {
+        updatedData.paymentStatus = paymentStatus;
+      }
+
+      await tx.order.update({
+        where: { id: orderId },
+        data: updatedData,
+      });
+
+      // Stock restoration if order is CANCELLED (only if it wasn't cancelled already)
+      if (status === "CANCELLED" && oldStatus !== "CANCELLED") {
+        for (const item of order.items) {
+          if (item.variantId) {
+            await tx.productVariant.update({
+              where: { id: item.variantId },
+              data: { stock: { increment: item.quantity } },
+            });
+          }
+        }
+      }
+
+      return {
+        success: true,
+        triggerEarning: status === "DELIVERED" && oldStatus !== "DELIVERED",
+      };
     });
+
+    if (result.success && result.triggerEarning) {
+      const { handleOrderDeliveredWallet } = await import("@/actions/wallets");
+      await handleOrderDeliveredWallet(orderId);
+    }
 
     revalidatePath("/account/orders");
     revalidatePath("/seller/orders");
     revalidatePath("/admin/orders");
 
     return { success: true };
-  } catch (error) {
+  } catch (error: any) {
     console.error("updateOrderStatus error:", error);
-    return { success: false, error: "Failed to update order status" };
+    return { success: false, error: error.message || "Failed to update order status" };
   }
 }

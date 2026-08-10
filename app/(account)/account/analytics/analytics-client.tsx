@@ -52,7 +52,7 @@ export default function CustomerAnalyticsClient({ initialData }: ClientProps) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { l: "Total Orders", v: data.cards.totalOrders, Icon: ShoppingBag, c: "text-blue-600 bg-blue-50 border-blue-100" },
-          { l: "Total Spending", v: formatCurrency(data.cards.totalSpending), Icon: Coins, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
+          { l: "Total Spending", v: formatCurrency(Number(data.cards.totalSpending)), Icon: Coins, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
           { l: "Wishlist Items", v: data.cards.wishlistItems, Icon: Heart, c: "text-rose-600 bg-rose-50 border-rose-100" },
           { l: "Reviews Submitted", v: data.cards.reviewsSubmitted, Icon: Star, c: "text-yellow-600 bg-yellow-50 border-yellow-100" },
         ].map((w, idx) => (

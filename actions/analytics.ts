@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { Role, OrderStatus, PaymentStatus, QuoteStatus } from "@prisma/client";
+import { Role, OrderStatus, PaymentStatus, QuoteStatus, Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 
 // ---------------------------------------------------------------------------
@@ -72,7 +72,12 @@ export async function trackPageView(pageType: string, productId?: string) {
     }
 
     // Throttle for 5 minutes (300 seconds)
-    cookieStore.set(throttleKey, "1", { maxAge: 300, httpOnly: true, path: "/" });
+    try {
+      cookieStore.set(throttleKey, "1", { maxAge: 300, httpOnly: true, path: "/" });
+    } catch {
+      // In server components/static rendering, setting cookies throws an error.
+      // We catch it here to prevent page load crashes.
+    }
 
     await prisma.pageAnalytics.create({
       data: {
@@ -115,7 +120,11 @@ export async function trackSearch(keyword: string, noResults: boolean) {
       return { success: true, throttled: true };
     }
 
-    cookieStore.set(throttleKey, "1", { maxAge: 60, httpOnly: true, path: "/" });
+    try {
+      cookieStore.set(throttleKey, "1", { maxAge: 60, httpOnly: true, path: "/" });
+    } catch {
+      // Catch rendering cookie mutation exception.
+    }
 
     await prisma.searchAnalytics.create({
       data: {
@@ -300,7 +309,7 @@ export async function getAdminAnalytics(filter: string, customStart?: string, cu
     if (!trendsMap[key]) trendsMap[key] = { date: key, revenue: 0, orders: 0, sellers: 0, customers: 0, products: 0, rfqs: 0 };
     trendsMap[key].orders++;
     if (o.status !== OrderStatus.CANCELLED) {
-      trendsMap[key].revenue += o.totalAmount;
+      trendsMap[key].revenue += Number(o.totalAmount);
     }
   });
 
@@ -346,7 +355,7 @@ export async function getAdminAnalytics(filter: string, customStart?: string, cu
         name: variant?.product.name || "Unknown Product",
         image: variant?.product.images?.[0] || "",
         qty: p._sum.quantity || 0,
-        revenue: (p._sum.quantity || 0) * (p._sum.price || 0),
+        revenue: (p._sum.quantity || 0) * Number(p._sum.price || 0),
       };
     })
   );
@@ -393,7 +402,7 @@ export async function getAdminAnalytics(filter: string, customStart?: string, cu
       if (!catMap[category.id]) {
         catMap[category.id] = { name: category.name, revenue: 0, qty: 0 };
       }
-      catMap[category.id].revenue += item.quantity * item.price;
+      catMap[category.id].revenue += Number(item.quantity) * Number(item.price);
       catMap[category.id].qty += item.quantity;
     }
   });
@@ -410,7 +419,7 @@ export async function getAdminAnalytics(filter: string, customStart?: string, cu
       if (!brandMap[brand]) {
         brandMap[brand] = { brand, revenue: 0, qty: 0 };
       }
-      brandMap[brand].revenue += item.quantity * item.price;
+      brandMap[brand].revenue += Number(item.quantity) * Number(item.price);
       brandMap[brand].qty += item.quantity;
     }
   });
@@ -556,7 +565,7 @@ export async function getSellerAnalytics(filter: string, customStart?: string, c
     if (!trendsMap[key]) trendsMap[key] = { date: key, sales: 0, orders: 0 };
     trendsMap[key].orders++;
     if (s.status !== OrderStatus.CANCELLED) {
-      trendsMap[key].sales += s.totalAmount;
+      trendsMap[key].sales += Number(s.totalAmount);
     }
   });
 
@@ -591,7 +600,7 @@ export async function getSellerAnalytics(filter: string, customStart?: string, c
         id: variant?.product.id || "",
         name: variant?.product.name || "Unknown Product",
         qty: p._sum.quantity || 0,
-        revenue: (p._sum.quantity || 0) * (p._sum.price || 0),
+        revenue: (p._sum.quantity || 0) * Number(p._sum.price || 0),
       };
     })
   );
@@ -721,7 +730,7 @@ export async function getB2BAnalytics() {
   orders.forEach((o) => {
     const key = getMonthKey(o.createdAt);
     if (!trendsMap[key]) trendsMap[key] = { month: key, rfqs: 0, spending: 0 };
-    trendsMap[key].spending += o.totalAmount;
+    trendsMap[key].spending += Number(o.totalAmount);
   });
 
   return {
@@ -766,7 +775,7 @@ export async function getCustomerAnalytics() {
     const key = getMonthKey(o.createdAt);
     if (!trendsMap[key]) trendsMap[key] = { month: key, orders: 0, spending: 0 };
     trendsMap[key].orders++;
-    trendsMap[key].spending += o.totalAmount;
+    trendsMap[key].spending += Number(o.totalAmount);
   });
 
   return {
@@ -817,8 +826,8 @@ export async function getAdminAlerts() {
     }),
   ]);
 
-  const salesLast24h = last24hSales._sum.totalAmount || 0;
-  const avgDailySales7d = (last7dSales._sum.totalAmount || 0) / 7;
+  const salesLast24h = Number(last24hSales._sum.totalAmount || 0);
+  const avgDailySales7d = Number(last7dSales._sum.totalAmount || 0) / 7;
 
   if (avgDailySales7d > 0 && salesLast24h > avgDailySales7d * 2.5) {
     alerts.push({
@@ -1151,7 +1160,7 @@ export async function getReportData(reportType: string, filter: string, customSt
       });
 
       return rfqs.map((r) => {
-        const bestQuote = r.quotes.reduce((best, q) => (q.price < best ? q.price : best), Infinity);
+        const bestQuote = r.quotes.reduce((best, q) => (Number(q.price) < best ? Number(q.price) : best), Infinity);
         return {
           "RFQ ID": r.id,
           "Buyer Company": r.buyer.companyName,
@@ -1165,6 +1174,162 @@ export async function getReportData(reportType: string, filter: string, customSt
           "Date Created": r.createdAt.toLocaleDateString("en-IN"),
         };
       });
+    }
+
+    case "seller_ledger": {
+      if (!isSeller && !isAdmin) throw new Error("Access denied: Seller or Admin only report.");
+      const ledger = await prisma.ledgerEntry.findMany({
+        where: {
+          ...(isSeller
+            ? {
+                OR: [
+                  { accountName: `SELLER_PENDING:${sellerProfileId}` },
+                  { accountName: `SELLER_WITHDRAWABLE:${sellerProfileId}` },
+                  { accountName: `SELLER_RESERVE:${sellerProfileId}` },
+                ],
+              }
+            : {}),
+          createdAt: { gte: startDate, lte: endDate },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return ledger.map((l) => ({
+        "Date": l.createdAt.toLocaleDateString("en-IN"),
+        "Transaction ID": l.transactionId,
+        "Account Name": l.accountName,
+        "Debit (₹)": l.debit.toNumber(),
+        "Credit (₹)": l.credit.toNumber(),
+        "Reference": l.reference,
+        "Description": l.description || "",
+      }));
+    }
+
+    case "payout_report": {
+      if (!isSeller && !isAdmin) throw new Error("Access denied: Seller or Admin only report.");
+      const payouts = await prisma.payoutRequest.findMany({
+        where: {
+          ...(isSeller ? { sellerId: sellerProfileId! } : {}),
+          createdAt: { gte: startDate, lte: endDate },
+        },
+        include: { seller: { select: { storeName: true } } },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return payouts.map((p) => ({
+        "Request ID": p.id,
+        "Store Name": p.seller.storeName,
+        "Amount (₹)": p.amount.toNumber(),
+        "Status": p.status,
+        "UTR (Bank Ref)": p.bankReference || "N/A",
+        "Rejection Reason": p.rejectionReason || "N/A",
+        "Created Date": p.createdAt.toLocaleDateString("en-IN"),
+        "Updated Date": p.updatedAt.toLocaleDateString("en-IN"),
+      }));
+    }
+
+    case "refund_report": {
+      if (!isSeller && !isAdmin) throw new Error("Access denied: Seller or Admin only report.");
+      const returns = await prisma.returnRequest.findMany({
+        where: {
+          ...(isSeller ? { sellerId: sellerProfileId! } : {}),
+          createdAt: { gte: startDate, lte: endDate },
+        },
+        include: {
+          order: { select: { orderNumber: true } },
+          customer: { select: { name: true } },
+          seller: { select: { storeName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return returns.map((r) => ({
+        "Return ID": r.id,
+        "Order Number": r.order.orderNumber,
+        "Customer Name": r.customer.name,
+        "Store Name": r.seller.storeName,
+        "Base Item Value (₹)": r.refundAmount.toNumber(),
+        "Original Shipping (₹)": r.originalShippingFee.toNumber(),
+        "Return Shipping Fee (₹)": r.returnShippingFee.toNumber(),
+        "Reason Category": r.reasonCategory || "N/A",
+        "Responsibility": r.shippingResponsibility || "N/A",
+        "Customer Refunded (₹)": r.customerRefundAmount.toNumber(),
+        "Seller Deducted (₹)": r.sellerDeductionAmount.toNumber(),
+        "Customer Deduction (₹)": r.deductionAmount.toNumber(),
+        "Reason Description": r.reason + (r.description ? ` - ${r.description}` : ""),
+        "Status": r.status,
+        "Created Date": r.createdAt.toLocaleDateString("en-IN"),
+      }));
+    }
+
+    case "commission_report": {
+      if (!isSeller && !isAdmin) throw new Error("Access denied: Seller or Admin only report.");
+      const commissions = await prisma.commission.findMany({
+        where: {
+          ...(isSeller ? { sellerId: sellerProfileId! } : {}),
+          createdAt: { gte: startDate, lte: endDate },
+        },
+        include: {
+          order: {
+            include: {
+              seller: { select: { storeName: true } }
+            }
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return commissions.map((c) => ({
+        "Order Number": c.order.orderNumber,
+        "Store Name": c.order.seller.storeName,
+        "Order Subtotal (₹)": c.order.subtotal.toNumber(),
+        "Commission Rate (%)": `${(c.rate * 100).toFixed(0)}%`,
+        "Commission Amount (₹)": c.amount.toNumber(),
+        "Date": c.createdAt.toLocaleDateString("en-IN"),
+      }));
+    }
+
+    case "admin_settlement": {
+      if (!isAdmin) throw new Error("Access denied: Admin only report.");
+      const wallets = await prisma.sellerWallet.findMany({
+        include: { seller: { select: { storeName: true } } },
+        orderBy: { seller: { storeName: "asc" } },
+      });
+
+      return wallets.map((w) => ({
+        "Store Name": w.seller.storeName,
+        "Total Earned (₹)": w.totalEarned.toNumber(),
+        "Total Paid (₹)": w.totalPaid.toNumber(),
+        "Total Refunded (₹)": w.totalRefunded.toNumber(),
+        "Pending Balance (₹)": w.pendingBalance.toNumber(),
+        "Withdrawable Balance (₹)": w.withdrawableBalance.toNumber(),
+        "Negative Balance (₹)": w.negativeBalance.toNumber(),
+        "Reserve Balance (₹)": w.reserveBalance.toNumber(),
+      }));
+    }
+
+    case "transaction_history": {
+      if (!isSeller) throw new Error("Access denied: Seller only report.");
+      const wallet = await prisma.sellerWallet.findUnique({ where: { sellerId: sellerProfileId! } });
+      if (!wallet) return [];
+
+      const txs = await prisma.walletTransaction.findMany({
+        where: {
+          sellerWalletId: wallet.id,
+          createdAt: { gte: startDate, lte: endDate },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return txs.map((t) => ({
+        "Transaction ID": t.id,
+        "Amount (₹)": t.amount.toNumber(),
+        "Type": t.type,
+        "Status": t.status,
+        "Reference": t.reference || "N/A",
+        "Description": t.description || "",
+        "Date": t.createdAt.toLocaleDateString("en-IN"),
+      }));
     }
 
     default:

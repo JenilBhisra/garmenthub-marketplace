@@ -55,7 +55,7 @@ export default function B2BAnalyticsClient({ initialData }: ClientProps) {
           { l: "Quotes Received", v: data.cards.quotesReceived, Icon: Mail, c: "text-blue-600 bg-blue-50 border-blue-100" },
           { l: "Approved Quotes", v: data.cards.approvedQuotes, Icon: CheckCircle2, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
           { l: "Orders Created", v: data.cards.ordersCreated, Icon: ShoppingBag, c: "text-purple-600 bg-purple-50 border-purple-100" },
-          { l: "Total Spending", v: formatCurrency(data.cards.totalSpending), Icon: Coins, c: "text-stone-600 bg-stone-100 border-stone-200" },
+          { l: "Total Spending", v: formatCurrency(Number(data.cards.totalSpending)), Icon: Coins, c: "text-stone-600 bg-stone-100 border-stone-200" },
         ].map((w, idx) => (
           <div key={idx} className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between text-xs text-stone-500 font-medium">

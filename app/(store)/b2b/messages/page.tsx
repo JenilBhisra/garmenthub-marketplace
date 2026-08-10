@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import ChatDashboard from "@/components/chat/chat-dashboard";
+import ChatDashboard from "@/components/chat/lazy-chat-dashboard";
 import { CustomerLayout } from "@/components/site/layout";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";

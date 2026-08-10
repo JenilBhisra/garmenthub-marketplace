@@ -21,8 +21,8 @@ export default async function SellerLayout({
       include: { kyc: true },
     });
 
-    if (!profile) {
-      // Seller profile missing — redirect to register
+    if (!profile || !profile.pickupAddress.trim()) {
+      // Seller profile missing, or scaffolded but not yet completed — finish onboarding
       redirect("/seller/register");
     }
 

@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    if (isSeller && type !== "sales" && type !== "product" && type !== "inventory") {
+    if (isSeller && !["sales", "product", "inventory", "seller_ledger", "payout_report", "transaction_history"].includes(type)) {
       return new Response(JSON.stringify({ error: "Forbidden: Access denied." }), {
         status: 403,
         headers: { "Content-Type": "application/json" },

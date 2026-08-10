@@ -13,7 +13,9 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "30mb",
     },
+    proxyClientMaxBodySize: "500mb",
   },
+  serverExternalPackages: ["unzipper"],
   // Production Security Headers Hardening
   async headers() {
     return [

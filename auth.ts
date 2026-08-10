@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@prisma/client";
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const { handlers, auth: nextAuthAuth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
   pages: {
@@ -36,40 +36,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         redirectTo: { label: "Redirect To", type: "text" },
       },
       async authorize(credentials) {
-        console.log("[Authorize] Entered credentials:", credentials);
         if (!credentials?.email || !credentials?.password) {
           return null;
         }
 
-        let email = credentials.email as string;
+        const email = credentials.email as string;
         const password = credentials.password as string;
-        const redirectTo = credentials.redirectTo as string | undefined;
-
-        console.log("[Authorize] Entered email:", email, "password:", password, "redirectTo:", redirectTo);
-
-        // Check for local testing credentials and map dynamically
-        const isTestEmail = email.startsWith("jenilbhisra@gmail.com") || email.includes("jenilbhisra+");
-        if (isTestEmail && password === "93277@jeNil") {
-          if (email.includes("+seller") || redirectTo?.includes("/seller")) {
-            email = "seller@garmenthub.local";
-          } else if (email.includes("+b2b") || redirectTo?.includes("/b2b")) {
-            email = "b2b@garmenthub.local";
-          } else if (email.includes("+customer") || redirectTo?.includes("/account") || redirectTo?.includes("/customer")) {
-            email = "customer@garmenthub.local";
-          } else {
-            // Default to ADMIN as requested
-            email = "admin@garmenthub.local";
-          }
-        }
-
-        console.log("[Authorize] Resolved email after mapping:", email);
 
         const user = await prisma.user.findUnique({
           where: { email },
         });
 
         if (!user || !user.passwordHash) {
-          console.log("[Authorize] User not found or no password hash for email:", email);
           return null;
         }
 
@@ -79,11 +57,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         );
 
         if (!isValid) {
-          console.log("[Authorize] Password invalid for email:", email);
           return null;
         }
-
-        console.log("[Authorize] Success. Resolved user email:", user.email, "role:", user.role);
 
         return {
           id: user.id,
@@ -131,6 +106,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+// Only for standalone ts-node scripts (scripts/test-*.ts) run outside the Next.js
+// server process. Hard-disabled in production so no live request path can ever
+// override auth() for the whole server process.
+let testSession: any = null;
+export function setMockSessionForTesting(session: any) {
+  if (process.env.NODE_ENV === "production") return;
+  testSession = session;
+}
+
+export const auth = (...args: any[]) => {
+  if (args.length > 0 && typeof args[0] === 'function') {
+    return (nextAuthAuth as any)(...args);
+  }
+  if (testSession) {
+    return Promise.resolve(testSession);
+  }
+  return (nextAuthAuth as any)(...args);
+};
+
+export { handlers, signIn, signOut };
+
 
 // Type augmentation for NextAuth session
 declare module "next-auth" {

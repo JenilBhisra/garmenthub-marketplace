@@ -145,7 +145,7 @@ export default function AdminAnalyticsClient({ initialData, initialFilter }: Cli
       {/* Cards Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-9">
         {[
-          { l: "Revenue", v: formatCurrency(data.cards.revenue), Icon: TrendingUp, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
+          { l: "Revenue", v: formatCurrency(Number(data.cards.revenue)), Icon: TrendingUp, c: "text-emerald-600 bg-emerald-50 border-emerald-100" },
           { l: "Orders", v: data.cards.orders, Icon: ShoppingBag, c: "text-blue-600 bg-blue-50 border-blue-100" },
           { l: "Customers", v: data.cards.customers, Icon: Users, c: "text-indigo-600 bg-indigo-50 border-indigo-100" },
           { l: "Sellers", v: data.cards.sellers, Icon: Users2, c: "text-violet-600 bg-violet-50 border-violet-100" },
@@ -253,7 +253,7 @@ export default function AdminAnalyticsClient({ initialData, initialFilter }: Cli
                 {data.topLists.sellers.map((s, idx) => (
                   <li key={idx} className="flex justify-between font-medium">
                     <span className="truncate max-w-[120px] text-stone-800">{s.storeName}</span>
-                    <span className="font-bold text-stone-900">{formatCurrency(s.revenue)}</span>
+                    <span className="font-bold text-stone-900">{formatCurrency(Number(s.revenue))}</span>
                   </li>
                 ))}
               </ul>
@@ -317,7 +317,7 @@ export default function AdminAnalyticsClient({ initialData, initialFilter }: Cli
                   <tr key={idx}>
                     <td className="py-2.5 font-semibold text-stone-900">{c.name}</td>
                     <td className="py-2.5 text-right">{c.qty}</td>
-                    <td className="py-2.5 text-right font-bold text-stone-900">{formatCurrency(c.revenue)}</td>
+                    <td className="py-2.5 text-right font-bold text-stone-900">{formatCurrency(Number(c.revenue))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -340,7 +340,7 @@ export default function AdminAnalyticsClient({ initialData, initialFilter }: Cli
                 {data.topLists.customers.map((c, idx) => (
                   <tr key={idx}>
                     <td className="py-2.5 font-semibold text-stone-900 truncate max-w-[150px]">{c.name}</td>
-                    <td className="py-2.5 text-right font-bold text-stone-900">{formatCurrency(c.spending)}</td>
+                    <td className="py-2.5 text-right font-bold text-stone-900">{formatCurrency(Number(c.spending))}</td>
                   </tr>
                 ))}
               </tbody>

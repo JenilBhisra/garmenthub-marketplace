@@ -346,10 +346,10 @@ export default function ProductDetailClient({
           </div>
 
           <div className="mt-5 flex items-baseline gap-3">
-            <span className="text-2xl font-medium">₹{product.price.toLocaleString("en-IN")}</span>
+            <span className="text-2xl font-medium">₹{Number(product.price).toLocaleString("en-IN")}</span>
             {discount > 0 && (
               <>
-                <span className="text-sm text-muted-foreground line-through">₹{product.mrp.toLocaleString("en-IN")}</span>
+                <span className="text-sm text-muted-foreground line-through">₹{Number(product.mrp).toLocaleString("en-IN")}</span>
                 <span className="text-sm font-medium text-discount">{discount}% off</span>
               </>
             )}

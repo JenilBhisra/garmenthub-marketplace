@@ -17,9 +17,14 @@ export default async function SellerPromotionsPage() {
     adminGetAllCategories(),
   ]);
 
+  const mappedPromotions = (promotions ?? []).map((p) => ({
+    ...p,
+    discountValue: Number(p.discountValue),
+  }));
+
   return (
     <PromotionsClient
-      promotions={promotions ?? []}
+      promotions={mappedPromotions}
       products={products ?? []}
       categories={categories ?? []}
     />

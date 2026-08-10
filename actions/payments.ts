@@ -1,9 +1,5 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { PaymentStatus } from "@prisma/client";
-import { revalidatePath } from "next/cache";
-
 /**
  * Placeholder for future Razorpay order creation.
  */
@@ -35,38 +31,4 @@ export async function verifyOnlinePayment(
 export async function handlePaymentWebhook(event: unknown) {
   console.log("[PaymentService] Mock handlePaymentWebhook called", event);
   throw new Error("Razorpay webhook handler is not implemented yet.");
-}
-
-/**
- * Records a successful or pending PaymentTransaction for COD/Manual orders.
- */
-export async function createCODOrManualTransaction(
-  orderId: string,
-  customerId: string,
-  amount: number,
-  method: "COD" | "MANUAL"
-) {
-  try {
-    const transaction = await prisma.paymentTransaction.create({
-      data: {
-        orderId,
-        customerId,
-        paymentProvider: method,
-        paymentMethod: method,
-        amount,
-        currency: "INR",
-        status: PaymentStatus.PENDING,
-        gatewayResponse: { message: `Order placed via ${method}. Payment pending collection.` },
-      },
-    });
-
-    revalidatePath("/account/orders");
-    revalidatePath("/seller/orders");
-    revalidatePath("/admin/orders");
-
-    return { success: true, transactionId: transaction.id };
-  } catch (error: unknown) {
-    console.error("createCODOrManualTransaction error:", error);
-    return { success: false, error: "Failed to log payment transaction." };
-  }
 }

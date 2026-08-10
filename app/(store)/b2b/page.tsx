@@ -135,7 +135,15 @@ async function B2BPage() {
             My RFQs & Quotes →
           </Link>
         </div>
-        <B2BOffers products={dbProducts} />
+        <B2BOffers products={dbProducts.map((p) => ({
+          ...p,
+          variants: p.variants.map((v) => ({
+            ...v,
+            sellingPrice: Number(v.sellingPrice),
+            mrp: Number(v.mrp),
+            bulkPrice: v.bulkPrice != null ? Number(v.bulkPrice) : null,
+          })),
+        }))} />
       </section>
 
       <section className="container-page mt-12">

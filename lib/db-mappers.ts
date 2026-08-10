@@ -10,8 +10,8 @@ export type DbProductWithRelations = DbProduct & {
 export function mapDbProductToMockProduct(dbProduct: DbProductWithRelations): MockProduct {
   const variants = dbProduct.variants || [];
   const firstVariant = variants[0];
-  const price = firstVariant ? firstVariant.sellingPrice : 0;
-  const mrp = firstVariant ? firstVariant.mrp : 0;
+  const price = firstVariant ? Number(firstVariant.sellingPrice) : 0;
+  const mrp = firstVariant ? Number(firstVariant.mrp) : 0;
 
   const colors = Array.from(new Set(variants.map((v) => v.color).filter(Boolean))) as string[];
   const sizes = Array.from(new Set(variants.map((v) => v.size).filter(Boolean))) as string[];
@@ -46,7 +46,7 @@ export function mapDbProductToMockProduct(dbProduct: DbProductWithRelations): Mo
     sizes,
     isB2B: dbProduct.isB2BEnabled,
     moq: firstVariant?.moq || undefined,
-    bulkPrice: firstVariant?.bulkPrice || undefined,
+    bulkPrice: firstVariant?.bulkPrice ? Number(firstVariant.bulkPrice) : undefined,
     tags,
     sellerProfileId: dbProduct.sellerId,
     variants: variants.map((v) => ({
@@ -54,8 +54,8 @@ export function mapDbProductToMockProduct(dbProduct: DbProductWithRelations): Mo
       sku: v.sku,
       size: v.size,
       color: v.color,
-      mrp: v.mrp,
-      sellingPrice: v.sellingPrice,
+      mrp: Number(v.mrp),
+      sellingPrice: Number(v.sellingPrice),
       stock: v.stock,
       images: v.images,
     })),

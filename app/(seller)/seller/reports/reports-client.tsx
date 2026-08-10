@@ -2,14 +2,27 @@
 
 import { useState } from "react";
 import { 
-  Download, RefreshCw, AlertCircle, FileSpreadsheet, Play
+  Download, RefreshCw, AlertCircle, FileSpreadsheet, Play, Coins, Wallet, BarChart3, TrendingUp, HelpCircle, AlertTriangle, Percent
 } from "lucide-react";
 import { getReportData } from "@/actions/analytics";
 import { toast } from "sonner";
 
 type ReportRow = Record<string, string | number | boolean | null>;
 
-export default function SellerReportsClient() {
+interface SellerReportsClientProps {
+  summary: {
+    totalSales: string;
+    totalEarned: string;
+    commissionDeducted: string;
+    refundDeductions: string;
+    amountOnHold: string;
+    amountPaid: string;
+    availableBalance: string;
+    negativeBalance: string;
+  };
+}
+
+export default function SellerReportsClient({ summary }: SellerReportsClientProps) {
   const [reportType, setReportType] = useState("sales");
   const [filter, setFilter] = useState("30days");
   const [customDates, setCustomDates] = useState({ start: "", end: "" });
@@ -56,10 +69,100 @@ export default function SellerReportsClient() {
     return `/api/export?${params.toString()}`;
   };
 
+  const formatCurrency = (val: string | number) => {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+    }).format(parseFloat(val.toString()));
+  };
+
   const columns = data.length > 0 ? Object.keys(data[0]) : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      {/* Visual Premium Summary Dashboard */}
+      <section className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+        {/* Total Sales */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Total Sales</span>
+            <Coins className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.totalSales)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Gross value of ordered items</p>
+        </div>
+
+        {/* Total Earnings */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Net Earnings</span>
+            <Coins className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.totalEarned)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Gross sales minus commissions</p>
+        </div>
+
+        {/* Commission Deducted */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Commissions</span>
+            <Percent className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.commissionDeducted)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Platform fee deductions</p>
+        </div>
+
+        {/* Refund Deductions */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Refund Deductions</span>
+            <TrendingUp className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.refundDeductions)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Cancelled & returned order payouts</p>
+        </div>
+
+        {/* Amount on Hold */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Amount On Hold</span>
+            <HelpCircle className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.amountOnHold)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Matures in escrow (pending/reserve)</p>
+        </div>
+
+        {/* Amount Paid */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Total Withdrawn</span>
+            <Wallet className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.amountPaid)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Successfully paid out to bank</p>
+        </div>
+
+        {/* Available Balance */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Available Balance</span>
+            <Wallet className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.availableBalance)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Withdrawable funds in wallet</p>
+        </div>
+
+        {/* Negative Balance */}
+        <div className="rounded-lg border border-stone-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-stone-500 uppercase tracking-wider">
+            <span>Debt Balance</span>
+            <AlertTriangle className="h-4 w-4 text-stone-400" />
+          </div>
+          <div className="mt-2 text-xl font-semibold text-stone-900">{formatCurrency(summary.negativeBalance)}</div>
+          <p className="mt-0.5 text-[10px] text-stone-450">Outstanding negative account balance</p>
+        </div>
+      </section>
+
       {/* Controls Card */}
       <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
         <form onSubmit={handleGenerate} className="grid gap-6 md:grid-cols-4 items-end">
@@ -74,6 +177,9 @@ export default function SellerReportsClient() {
               <option value="sales">Sales Report</option>
               <option value="product">Product Performance</option>
               <option value="inventory">Inventory Stock status</option>
+              <option value="seller_ledger">Seller Ledger Statement</option>
+              <option value="payout_report">Payout History</option>
+              <option value="transaction_history">Transaction History</option>
             </select>
           </div>
 

@@ -19,6 +19,7 @@
 
 # production
 /build
+/dist
 
 # misc
 .DS_Store
@@ -42,3 +43,6 @@ next-env.d.ts
 
 # KYC documents (sensitive business uploads - never commit)
 /kyc-documents
+
+# runtime-generated file uploads (test/dev artifacts, not source)
+/public/uploads

@@ -52,6 +52,10 @@ if (typeof global !== "undefined") {
 }
 
 export async function rateLimit(action: string, identifier?: string) {
+  if (process.env.NODE_ENV === "development") {
+    return { success: true, limit: 9999, remaining: 9999, reset: 0 };
+  }
+
   const rule = RATE_LIMIT_RULES[action];
   if (!rule) {
     return { success: true, limit: 0, remaining: 0, reset: 0 };

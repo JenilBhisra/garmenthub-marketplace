@@ -233,3 +233,90 @@ export async function getVendorStats() {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Platform settings — backed by the SystemSetting key/value table
+// ---------------------------------------------------------------------------
+
+const PLATFORM_SETTING_KEYS = {
+  marketplaceName: "platform_marketplace_name",
+  supportEmail: "platform_support_email",
+  defaultCommissionPercent: "platform_default_commission_percent",
+} as const;
+
+const PLATFORM_SETTING_DEFAULTS = {
+  marketplaceName: "GarmentHub",
+  supportEmail: "help@garmenthub.in",
+  defaultCommissionPercent: "10",
+};
+
+export type PlatformSettings = typeof PLATFORM_SETTING_DEFAULTS;
+
+export async function getPlatformSettings(): Promise<PlatformSettings> {
+  await requireAdmin();
+
+  const rows = await prisma.systemSetting.findMany({
+    where: { key: { in: Object.values(PLATFORM_SETTING_KEYS) } },
+  });
+  const byKey = new Map(rows.map((r) => [r.key, r.value]));
+
+  return {
+    marketplaceName: byKey.get(PLATFORM_SETTING_KEYS.marketplaceName) ?? PLATFORM_SETTING_DEFAULTS.marketplaceName,
+    supportEmail: byKey.get(PLATFORM_SETTING_KEYS.supportEmail) ?? PLATFORM_SETTING_DEFAULTS.supportEmail,
+    defaultCommissionPercent:
+      byKey.get(PLATFORM_SETTING_KEYS.defaultCommissionPercent) ?? PLATFORM_SETTING_DEFAULTS.defaultCommissionPercent,
+  };
+}
+
+// Internal (no admin gate) — used by seller signup to apply the admin-configured
+// default commission rate as a 0-1 fraction, e.g. "10" -> 0.10.
+export async function getDefaultCommissionRate(): Promise<number> {
+  const setting = await prisma.systemSetting.findUnique({
+    where: { key: PLATFORM_SETTING_KEYS.defaultCommissionPercent },
+  });
+  const percent = Number(setting?.value ?? PLATFORM_SETTING_DEFAULTS.defaultCommissionPercent);
+  if (Number.isNaN(percent) || percent < 0 || percent > 100) {
+    return Number(PLATFORM_SETTING_DEFAULTS.defaultCommissionPercent) / 100;
+  }
+  return percent / 100;
+}
+
+export async function updatePlatformSettings(settings: PlatformSettings): Promise<ApprovalResult> {
+  await requireAdmin();
+
+  const marketplaceName = settings.marketplaceName.trim();
+  const supportEmail = settings.supportEmail.trim();
+  const defaultCommissionPercent = settings.defaultCommissionPercent.trim();
+
+  if (!marketplaceName) {
+    return { success: false, error: "Marketplace name is required." };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) {
+    return { success: false, error: "Enter a valid support email address." };
+  }
+  const commissionNum = Number(defaultCommissionPercent);
+  if (Number.isNaN(commissionNum) || commissionNum < 0 || commissionNum > 100) {
+    return { success: false, error: "Default commission must be a number between 0 and 100." };
+  }
+
+  await prisma.$transaction([
+    prisma.systemSetting.upsert({
+      where: { key: PLATFORM_SETTING_KEYS.marketplaceName },
+      update: { value: marketplaceName },
+      create: { key: PLATFORM_SETTING_KEYS.marketplaceName, value: marketplaceName },
+    }),
+    prisma.systemSetting.upsert({
+      where: { key: PLATFORM_SETTING_KEYS.supportEmail },
+      update: { value: supportEmail },
+      create: { key: PLATFORM_SETTING_KEYS.supportEmail, value: supportEmail },
+    }),
+    prisma.systemSetting.upsert({
+      where: { key: PLATFORM_SETTING_KEYS.defaultCommissionPercent },
+      update: { value: defaultCommissionPercent },
+      create: { key: PLATFORM_SETTING_KEYS.defaultCommissionPercent, value: defaultCommissionPercent },
+    }),
+  ]);
+
+  revalidatePath("/admin/settings");
+  return { success: true, message: "Platform settings saved." };
+}

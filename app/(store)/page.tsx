@@ -7,35 +7,166 @@ import { prisma } from "@/lib/prisma";
 import { mapDbProductToMockProduct } from "@/lib/db-mappers";
 import { CATEGORIES, HERO_SLIDES, LOCAL_STORES, type Product } from "@/lib/mock-data";
 import { trackPageView } from "@/actions/analytics";
+import { unstable_cache } from "next/cache";
 
 export default Home;
 
+const productSelect = {
+  id: true,
+  name: true,
+  brand: true,
+  rating: true,
+  reviewsCount: true,
+  images: true,
+  videoUrl: true,
+  isB2BEnabled: true,
+  isFeatured: true,
+  createdAt: true,
+  tags: true,
+  sellerId: true,
+  manufacturerName: true,
+  modelNumber: true,
+  productCode: true,
+  shortDescription: true,
+  longDescription: true,
+  careInstructions: true,
+  countryOfOrigin: true,
+  specifications: true,
+  maxCapacity: true,
+  dispatchTime: true,
+  bulkPriceTiers: true,
+  packagingDetails: true,
+  weight: true,
+  dimensions: true,
+  shippingClass: true,
+  seoTitle: true,
+  seoDescription: true,
+  seoKeywords: true,
+  ogImage: true,
+  certifications: true,
+  warrantyInfo: true,
+  returnPolicy: true,
+  replacementPolicy: true,
+  category: {
+    select: {
+      slug: true,
+    }
+  },
+  seller: {
+    select: {
+      storeName: true,
+      pickupAddress: true,
+    }
+  },
+  variants: {
+    select: {
+      id: true,
+      sku: true,
+      size: true,
+      color: true,
+      mrp: true,
+      sellingPrice: true,
+      stock: true,
+      images: true,
+      moq: true,
+      bulkPrice: true,
+    }
+  }
+};
+
+const getCachedTrending = unstable_cache(
+  async () => {
+    const dbProducts = await prisma.product.findMany({
+      where: { status: "ACTIVE", isB2BEnabled: false },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: productSelect,
+    });
+    return dbProducts.map((p) => mapDbProductToMockProduct(p as any));
+  },
+  ["homepage-trending-v2"],
+  { revalidate: 30, tags: ["products", "homepage"] }
+);
+
+const getCachedBestsellers = unstable_cache(
+  async () => {
+    const dbProducts = await prisma.product.findMany({
+      where: {
+        status: "ACTIVE",
+        OR: [
+          { isFeatured: true },
+          { tags: { has: "bestseller" } }
+        ]
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: productSelect,
+    });
+    return dbProducts.map((p) => mapDbProductToMockProduct(p as any));
+  },
+  ["homepage-bestsellers-v2"],
+  { revalidate: 30, tags: ["products", "homepage"] }
+);
+
+const getCachedNewArrivals = unstable_cache(
+  async () => {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const dbProducts = await prisma.product.findMany({
+      where: {
+        status: "ACTIVE",
+        OR: [
+          { createdAt: { gte: thirtyDaysAgo } },
+          { tags: { has: "new" } }
+        ]
+      },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: productSelect,
+    });
+    return dbProducts.map((p) => mapDbProductToMockProduct(p as any));
+  },
+  ["homepage-new-arrivals-v2"],
+  { revalidate: 30, tags: ["products", "homepage"] }
+);
+
+const getCachedB2B = unstable_cache(
+  async () => {
+    const dbProducts = await prisma.product.findMany({
+      where: { status: "ACTIVE", isB2BEnabled: true },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+      select: productSelect,
+    });
+    return dbProducts.map((p) => mapDbProductToMockProduct(p as any));
+  },
+  ["homepage-b2b-v2"],
+  { revalidate: 30, tags: ["products", "homepage"] }
+);
+
 async function Home() {
   await trackPageView("HOMEPAGE");
-  const dbProducts = await prisma.product.findMany({
-    where: { status: "ACTIVE" },
-    include: {
-      category: true,
-      variants: true,
-      seller: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
+  const [trending, bestsellers, newArrivals, b2b] = await Promise.all([
+    getCachedTrending(),
+    getCachedBestsellers(),
+    getCachedNewArrivals(),
+    getCachedB2B(),
+  ]);
 
-  const products = dbProducts.map(mapDbProductToMockProduct);
-
-  const trending = products.filter((p) => !p.isB2B).slice(0, 8);
-  const bestsellers = products.filter((p) => p.tags?.includes("bestseller")).slice(0, 8);
-  const newArrivals = products.filter((p) => p.tags?.includes("new")).slice(0, 8);
-  const b2b = products.filter((p) => p.isB2B).slice(0, 4);
   const hero = HERO_SLIDES[0];
 
   return (
     <CustomerLayout>
       {/* Hero */}
       <section className="container-page pt-6">
-        <div className="relative overflow-hidden rounded-xl">
-          <SmartImage src={hero.image} alt="" className="h-[60vh] min-h-[420px] w-full object-cover" />
+        <div className="relative overflow-hidden rounded-xl h-[60vh] min-h-[420px] w-full">
+          <SmartImage
+            src={hero.image}
+            alt=""
+            priority
+            fill
+            sizes="100vw"
+            className="object-cover"
+          />
           <div className="absolute inset-0 bg-gradient-to-r from-background/60 via-background/10 to-transparent" />
           <div className="absolute inset-0 flex items-center">
             <div className="container-page">

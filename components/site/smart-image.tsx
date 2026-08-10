@@ -38,6 +38,7 @@ export function SmartImage({ src, alt = "", className, ...props }: SmartImagePro
       width={800}
       height={600}
       unoptimized
+      {...(props as any)}
     />
   );
 }

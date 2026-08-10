@@ -18,9 +18,16 @@ export default async function AdminCouponsPage() {
     adminGetAllProducts(),
   ]);
 
+  const mappedCoupons = (coupons ?? []).map(c => ({
+    ...c,
+    discountValue: Number(c.discountValue),
+    minimumOrderAmount: Number(c.minimumOrderAmount),
+    maximumDiscount: c.maximumDiscount ? Number(c.maximumDiscount) : null,
+  }));
+
   return (
     <CouponsClient
-      coupons={coupons ?? []}
+      coupons={mappedCoupons}
       categories={categories ?? []}
       sellers={sellers ?? []}
       products={products ?? []}

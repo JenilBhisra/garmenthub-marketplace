@@ -42,7 +42,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     name: product.name,
     description: product.description || "",
     categoryId: product.categoryId,
-    price: defaultVariant ? defaultVariant.sellingPrice : 0,
+    price: defaultVariant ? Number(defaultVariant.sellingPrice) : 0,
     stock: defaultVariant ? defaultVariant.stock : 0,
     sku: defaultVariant?.sku || "",
     images: product.images,
@@ -53,7 +53,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     variants: product.variants.map((v) => ({
       id: v.id,
       sku: v.sku || undefined,
-      sellingPrice: v.sellingPrice,
+      sellingPrice: Number(v.sellingPrice),
       stock: v.stock,
       size: v.size || undefined,
       color: v.color || undefined,
